@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
+// The example still runs on Flutter 3.44, which has no material_ui package.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:restart_app/restart_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';

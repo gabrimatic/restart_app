@@ -1,3 +1,5 @@
+// The example still runs on Flutter 3.44, which has no material_ui package.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:restart_app/restart_app.dart';
