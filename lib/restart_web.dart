@@ -74,6 +74,10 @@ class RestartWeb {
         web.window.location.reload();
       } else if (origin != null) {
         final destination = web.URL(origin, web.document.baseURI);
+        // Navigating to a javascript: URL runs it as a script in this page.
+        if (destination.protocol == 'javascript:') {
+          throw ArgumentError('javascript: URLs are not allowed.');
+        }
         final currentDocument = web.URL(web.window.location.href)..hash = '';
         final destinationDocument = web.URL(destination.href)..hash = '';
         if (destinationDocument.href == currentDocument.href) {

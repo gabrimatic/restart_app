@@ -122,8 +122,28 @@ class RestartResult {
 class Restart {
   static const MethodChannel _channel = MethodChannel('restart');
 
+  /// Whether Flutter can send platform messages from this isolate yet.
+  static bool get _isReady {
+    try {
+      _channel.binaryMessenger;
+      return true;
+    } catch (_) {
+      // The error type depends on the build mode and the isolate.
+      return false;
+    }
+  }
+
+  static const _notReadyMessage =
+      'Flutter is not initialized in this isolate. Call '
+      'WidgetsFlutterBinding.ensureInitialized() first, and request the '
+      'restart from the main isolate.';
+
   /// Returns the restart behavior available on the current platform.
   static Future<RestartCapability> restartCapability() async {
+    if (!_isReady) {
+      return _unavailableCapability(_notReadyMessage);
+    }
+
     try {
       final result = await _channel.invokeMethod<dynamic>('restartCapability');
       if (result == null || result is Map) {
@@ -173,6 +193,9 @@ class Restart {
   /// terminated after requesting the activity launch. [RestartMode.process]
   /// enables this path automatically on Android.
   ///
+  /// A failed result has a [RestartResult.code] and leaves the app running. The
+  /// API reference in the documentation lists the codes.
+  ///
   /// A successful result means the platform accepted and initiated the
   /// restart. On Android, iOS, Linux, and Windows, replacement work runs after
   /// the native response is sent. A deferred failure is logged natively
@@ -191,6 +214,15 @@ class Restart {
       notificationBody: notificationBody,
       forceKill: forceKill,
     );
+
+    if (!_isReady) {
+      return RestartResult(
+        success: false,
+        mode: mode,
+        code: 'NOT_INITIALIZED',
+        message: _notReadyMessage,
+      );
+    }
 
     try {
       final result = await _channel.invokeMethod<dynamic>('restartApp', args);
