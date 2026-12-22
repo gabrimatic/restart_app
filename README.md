@@ -127,4 +127,4 @@ Select the skills when prompted. Your coding agent can then use the instructions
 
 Created by [Soroush Yousefpour](https://gabrimatic.info)
 
-<a href="https://www.buymeacoffee.com/gabrimatic"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy me a coffee" width="170" height="37"></a>
+<a href="https://www.buymeacoffee.com/gabrimatic"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy me a coffee" width="170" height="39"></a>

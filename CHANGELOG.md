@@ -3,6 +3,7 @@
 * Replaced Gradle syntax in the Android build file that Gradle 10 removes. The supported Android versions are unchanged.
 * Removed the ignored `package` attribute from the Android manifest, which printed a warning on every build.
 * Updated the agent skill example so it analyzes cleanly on current Flutter.
+* Fixed the donation button image in the README.
 * Updated the example to current dependencies and the Flutter 3.50 Android toolchain (AGP 9.3, Gradle 9.5, Kotlin 2.4).
 
 ## 1.10.2
