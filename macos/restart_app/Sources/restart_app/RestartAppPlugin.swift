@@ -5,6 +5,9 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
   // All access occurs on the main queue. Keep this process-wide because a host
   // can register the plugin with more than one Flutter engine.
   private static var restartPending = false
+  // The copy that an accepted restart opened. The old copy can outlive it when
+  // the user cancels quitting.
+  private static var replacement: NSRunningApplication?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "restart", binaryMessenger: registrar.messenger)
@@ -45,6 +48,10 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
         return
       }
 
+      if let replacement = RestartAppPlugin.replacement, replacement.isTerminated {
+        RestartAppPlugin.finishRestart()
+      }
+
       guard !RestartAppPlugin.restartPending else {
         result(
           FlutterError(
@@ -64,22 +71,33 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
       NSWorkspace.shared.openApplication(at: url, configuration: config) { application, error in
         DispatchQueue.main.async {
           if let error = error {
-            RestartAppPlugin.restartPending = false
-            result(
-              FlutterError(
-                code: "RESTART_FAILED",
-                message: "Failed to launch new application instance: \(error.localizedDescription)",
-                details: nil
-              ))
-          } else if application == nil {
-            RestartAppPlugin.restartPending = false
-            result(
-              FlutterError(
-                code: "RESTART_FAILED",
-                message: "The new application instance did not launch.",
-                details: nil
-              ))
-          } else {
+            RestartAppPlugin.fail(
+              "Failed to launch new application instance: \(error.localizedDescription)", result)
+            return
+          }
+          guard let application = application else {
+            RestartAppPlugin.fail("The new application instance did not launch.", result)
+            return
+          }
+          // An app that prohibits multiple instances gets itself back here.
+          guard application.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            RestartAppPlugin.fail(
+              "macOS did not open a second instance. The app may prohibit multiple instances "
+                + "with LSMultipleInstancesProhibited.", result)
+            return
+          }
+
+          // An app that checks for another running copy closes the new one right
+          // away. Quitting then would leave the user without the app.
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            guard !application.isTerminated else {
+              RestartAppPlugin.fail(
+                "The new application instance quit while starting. The app may allow only one "
+                  + "running instance.", result)
+              return
+            }
+
+            RestartAppPlugin.replacement = application
             if structuredResult {
               result([
                 "success": true,
@@ -88,7 +106,12 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
             } else {
               result("ok")
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+              guard !application.isTerminated else {
+                NSLog("[restart_app] Restart aborted: the new instance quit while starting.")
+                RestartAppPlugin.finishRestart()
+                return
+              }
               // Retain the guard if the host vetoes termination. A replacement
               // already exists, so retrying would create another instance.
               NSApp?.terminate(nil)
@@ -99,5 +122,14 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
     } else {
       result(FlutterMethodNotImplemented)
     }
+  }
+  private static func finishRestart() {
+    restartPending = false
+    replacement = nil
+  }
+
+  private static func fail(_ message: String, _ result: FlutterResult) {
+    finishRestart()
+    result(FlutterError(code: "RESTART_FAILED", message: message, details: nil))
   }
 }
