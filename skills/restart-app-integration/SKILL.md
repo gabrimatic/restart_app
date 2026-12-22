@@ -20,20 +20,24 @@ report platform support; they do not guarantee that a restart will succeed.
 Web supports the default restart even though its three restart flags are false.
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:restart_app/restart_app.dart';
 
-Future<void> restartFromButton(BuildContext context) async {
+Future<void> restartFromButton(
+  BuildContext context, {
+  required void Function(BuildContext context, String message) showError,
+}) async {
   final result = await Restart.restartApp();
   if (!context.mounted || result.success) return;
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(result.message ?? result.code ?? 'Could not restart the app.'),
-    ),
+  showError(
+    context,
+    result.message ?? result.code ?? 'Could not restart the app.',
   );
 }
 ```
+
+Pass the app's existing error UI as `showError`, such as its snack bar or dialog.
 
 ## State and errors
 
