@@ -1,3 +1,9 @@
+## 1.10.3
+
+* Replaced Gradle syntax in the Android build file that Gradle 10 removes. The supported Android versions are unchanged.
+* Removed the ignored `package` attribute from the Android manifest, which printed a warning on every build.
+* Updated the example to current dependencies and the Flutter 3.50 Android toolchain (AGP 9.3, Gradle 9.5, Kotlin 2.4).
+
 ## 1.10.2
 
 * Fixed the agent skills install command to `dart run skills@ get -p restart_app`. The previous form ignored the package name and offered skills from every dependency.
