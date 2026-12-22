@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+// The proofs also run on Flutter 3.22, which has no material_ui package.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:restart_app/restart_app.dart';
 
