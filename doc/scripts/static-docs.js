@@ -126,8 +126,12 @@
     try { await loadIndex(); renderResults(); }
     catch (_) { status.textContent = 'Search could not load. Close and reopen search to retry, or use the page navigation.'; }
   }
-  document.querySelectorAll('button[aria-label="Open search"]').forEach(button =>
-    button.addEventListener('click', openSearch));
+  // Some exports leave out the label, so find the buttons by ID as well.
+  document.querySelectorAll('#search-bar-entry, #search-bar-entry-mobile, button[aria-label="Open search"]')
+    .forEach(button => {
+      button.setAttribute('aria-label', 'Open search');
+      button.addEventListener('click', openSearch);
+    });
   document.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
