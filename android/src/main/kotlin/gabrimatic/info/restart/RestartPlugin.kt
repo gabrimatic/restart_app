@@ -1,11 +1,15 @@
 package gabrimatic.info.restart
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.View
+import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -36,11 +40,45 @@ class RestartPlugin :
         // This state is shared by every plugin instance, including other Flutter engines.
         var pendingRestart: PendingRestart? = null
 
+        // Android can drop a launch without an error. No replacement attaches then, so
+        // stop waiting after this long and accept another request.
+        const val REPLACEMENT_TIMEOUT_MS = 10_000L
+
+        const val KEPT_ENGINE_REASON =
+            "The host app keeps its Flutter engine, so the default restart relaunches the activity " +
+                "without starting Dart again. Use RestartMode.process to restart Dart."
+
         fun clearPendingRestart(request: PendingRestart) {
             if (pendingRestart === request) {
                 pendingRestart = null
             }
         }
+
+        fun activityManager(activity: Activity) = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+
+        /** Whether the user or the app pinned the screen. Kiosk apps allowed by a device owner can relaunch. */
+        fun isScreenPinned(activity: Activity): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                activityManager(activity)?.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_PINNED
+
+        /** Whether [activity] is in a task that belongs to this app, not one that another app opened it in. */
+        @Suppress("DEPRECATION")
+        fun isInOwnTask(activity: Activity): Boolean =
+            try {
+                activityManager(activity)?.appTasks?.any { task ->
+                    val info = task.taskInfo
+                    val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.id
+                    id == activity.taskId
+                } ?: true
+            } catch (e: RuntimeException) {
+                // A task can disappear while it is being read.
+                true
+            }
+
+        fun isVisible(activity: Activity): Boolean = activity.window?.decorView?.windowVisibility == View.VISIBLE
+
+        /** Whether the engine outlives [activity], as with a cached engine or one the host provides. */
+        fun keepsFlutterEngine(activity: Activity?): Boolean = activity is FlutterActivity && !activity.shouldDestroyEngineWithHost()
     }
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
@@ -72,7 +110,7 @@ class RestartPlugin :
                         "notificationFallback" to false,
                         "engineRestartConfigured" to false,
                         "platformDefaultMode" to "platformDefault",
-                        "reason" to null,
+                        "reason" to if (keepsFlutterEngine(activity)) KEPT_ENGINE_REASON else null,
                     ),
                 )
             }
@@ -103,6 +141,16 @@ class RestartPlugin :
 
                 if (currentActivity == null) {
                     result.error("RESTART_FAILED", "No activity available", null)
+                    return
+                }
+
+                if (isScreenPinned(currentActivity)) {
+                    result.error(
+                        "RESTART_FAILED",
+                        "The app is pinned to the screen, and Android does not relaunch a pinned app. " +
+                            "Unpin the app before restarting it.",
+                        null,
+                    )
                     return
                 }
 
@@ -144,11 +192,23 @@ class RestartPlugin :
                                 // Keep the guard until a replacement activity attaches. Releasing
                                 // here would let another engine restart during task teardown.
                                 request.launchDispatched = true
-                                // CLEAR_TASK already finishes the previous task's activities.
+                                // CLEAR_TASK finishes the previous activities of the app's own task.
+                                // In another app's task it cannot, and Android would hand the launch
+                                // to this activity instead of starting a new one. Out of sight, Android
+                                // can also block the launch, so leave the activity open then.
+                                if (!isInOwnTask(currentActivity) && isVisible(currentActivity)) {
+                                    currentActivity.finish()
+                                }
                                 currentActivity.startActivity(intent)
                                 if (forceKill) {
                                     Runtime.getRuntime().exit(0)
                                 }
+                                Handler(Looper.getMainLooper()).postDelayed({
+                                    if (pendingRestart === request) {
+                                        clearPendingRestart(request)
+                                        Log.w("RestartPlugin", "No new Flutter activity attached after the restart request.")
+                                    }
+                                }, REPLACEMENT_TIMEOUT_MS)
                             } catch (e: Exception) {
                                 clearPendingRestart(request)
                                 Log.e("RestartPlugin", "Restart failed: ${e.message}", e)
@@ -197,6 +257,13 @@ class RestartPlugin :
             pending.originatingActivity.get() !== binding.activity
         ) {
             clearPendingRestart(pending)
+            // The launcher can live in a different task from the activity that asked for the
+            // restart. Close that activity too, or the old app stays open next to the new one.
+            pending.originatingActivity.get()?.let { original ->
+                if (!original.isFinishing && !original.isDestroyed && original.taskId != binding.activity.taskId) {
+                    original.finish()
+                }
+            }
         }
     }
 
