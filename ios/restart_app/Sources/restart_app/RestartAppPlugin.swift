@@ -117,14 +117,20 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
   private static var restartCounter = 0
   private static var isRestarting = false
   private let notificationService: RestartNotificationService
+  // Identifies the engine that sent a request. An app can run more than one.
+  private weak var messenger: FlutterBinaryMessenger?
 
   public override init() {
     notificationService = SystemRestartNotificationService()
     super.init()
   }
 
-  init(notificationService: RestartNotificationService) {
+  init(
+    notificationService: RestartNotificationService,
+    messenger: FlutterBinaryMessenger? = nil
+  ) {
     self.notificationService = notificationService
+    self.messenger = messenger
     super.init()
   }
 
@@ -137,7 +143,8 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     notificationService: RestartNotificationService
   ) {
     let channel = FlutterMethodChannel(name: "restart", binaryMessenger: registrar.messenger())
-    let instance = RestartAppPlugin(notificationService: notificationService)
+    let instance = RestartAppPlugin(
+      notificationService: notificationService, messenger: registrar.messenger())
     registrar.addMethodCallDelegate(instance, channel: channel)
 
     // Another engine can register while the current fallback is scheduling its
@@ -262,7 +269,7 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
       return
     }
 
-    guard let window = Self.activeWindow() else {
+    guard let window = Self.restartWindow(for: messenger) else {
       result(IOSRestartError.noActiveWindow.flutterError)
       return
     }
@@ -278,19 +285,37 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     sendOk(result: result, structuredResult: structuredResult, resolvedMode: .flutterEngine)
 
     // Let the platform channel result cross the old engine before replacing it.
+    let messenger = self.messenger
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-      Self.performEngineRestart()
+      Self.performEngineRestartWhenActive(for: messenger)
     }
   }
 
-  private static func performEngineRestart() {
-    defer {
-      isRestarting = false
+  /// Runs an accepted restart now, or when the user returns if the app left the
+  /// foreground after the request was accepted.
+  private static func performEngineRestartWhenActive(for messenger: FlutterBinaryMessenger?) {
+    guard UIApplication.shared.applicationState != .active else {
+      performEngineRestart(for: messenger)
+      return
     }
 
-    guard UIApplication.shared.applicationState == .active else {
-      NSLog("[restart_app] Engine restart aborted: app is not active.")
-      return
+    var observer: NSObjectProtocol?
+    observer = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+    ) { _ in
+      if let observer = observer {
+        NotificationCenter.default.removeObserver(observer)
+      }
+      // Let UIKit finish activating the scenes first.
+      DispatchQueue.main.async {
+        performEngineRestartWhenActive(for: messenger)
+      }
+    }
+  }
+
+  private static func performEngineRestart(for messenger: FlutterBinaryMessenger?) {
+    defer {
+      isRestarting = false
     }
 
     guard let factory = engineRestartConfiguration.factory else {
@@ -298,7 +323,7 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
       return
     }
 
-    guard let window = activeWindow() else {
+    guard let window = restartWindow(for: messenger) else {
       NSLog("[restart_app] Engine restart aborted: no active window.")
       return
     }
@@ -311,8 +336,7 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     }
 
     let oldRootViewController = window.rootViewController
-    let oldFlutterViewController = findFlutterViewController(in: oldRootViewController)
-    let oldEngine = oldFlutterViewController?.engine
+    let oldEngines = enginesToReplace(in: oldRootViewController, for: messenger)
 
     do {
       engineRestartConfiguration.beforeRestart?()
@@ -328,11 +352,12 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
       engineRestartConfiguration.viewControllerInstaller(window, newFlutterViewController)
       engineRestartConfiguration.afterRestart?(newEngine)
 
-      if let oldEngine = oldEngine, oldEngine !== newEngine {
+      for oldEngine in oldEngines where oldEngine !== newEngine {
         oldEngine.destroyContext()
       }
     } catch {
-      NSLog("[restart_app] Engine restart failed: \(error.localizedDescription)")
+      let message = (error as? IOSRestartError)?.message ?? error.localizedDescription
+      NSLog("[restart_app] Engine restart failed: \(message)")
     }
   }
 
@@ -354,13 +379,28 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     ]
   }
 
-  private static func activeWindow() -> UIWindow? {
+  /// The window to restart: the host's choice, then the window that shows the
+  /// engine that asked, then the active window.
+  private static func restartWindow(for messenger: FlutterBinaryMessenger?) -> UIWindow? {
     if let windowProvider = engineRestartConfiguration.windowProvider {
       return windowProvider()
     }
 
     if #available(iOS 13.0, *) {
       let application = UIApplication.shared
+      for scene in application.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+        for window in scene.windows
+        where findFlutterViewController(in: window.rootViewController, for: messenger) != nil {
+          // Never fall back to another scene here: restarting it would discard
+          // the state of a window that did not ask.
+          switch scene.activationState {
+          case .foregroundActive, .foregroundInactive:
+            return window
+          default:
+            return nil
+          }
+        }
+      }
       let scenes = application.connectedScenes
         .compactMap { $0 as? UIWindowScene }
         .map { (state: $0.activationState, windows: $0.windows) }
@@ -402,6 +442,55 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     let windows = legacyWindows()
     return windows.first(where: { $0.isKeyWindow })
       ?? windows.first(where: { !$0.isHidden })
+  }
+
+  /// The engine shown in the window, or the one that asked when a custom
+  /// installer decides what stays on screen.
+  private static func enginesToReplace(
+    in rootViewController: UIViewController?,
+    for messenger: FlutterBinaryMessenger?
+  ) -> [FlutterEngine] {
+    let requesting: FlutterEngine? =
+      findFlutterViewController(in: rootViewController, for: messenger)?.engine
+    let displayed: FlutterEngine? = findFlutterViewController(in: rootViewController)?.engine
+
+    if engineRestartConfiguration.usesCustomViewControllerInstaller {
+      return [requesting ?? displayed].compactMap { $0 }
+    }
+    guard let shown = displayed, let asked = requesting, shown !== asked else {
+      return [displayed ?? requesting].compactMap { $0 }
+    }
+    return [shown, asked]
+  }
+
+  /// Finds the view controller of the engine that uses `messenger`.
+  private static func findFlutterViewController(
+    in viewController: UIViewController?,
+    for messenger: FlutterBinaryMessenger?
+  ) -> FlutterViewController? {
+    guard let viewController = viewController, let messenger = messenger else {
+      return nil
+    }
+
+    if let flutterViewController = viewController as? FlutterViewController {
+      let engine: FlutterEngine? = flutterViewController.engine
+      if engine?.binaryMessenger === messenger {
+        return flutterViewController
+      }
+    }
+
+    // presentedViewController also reports an ancestor's presentation, so follow
+    // it only from the controller that presents it.
+    if let presented = viewController.presentedViewController,
+      presented.presentingViewController === viewController,
+      let match = findFlutterViewController(in: presented, for: messenger)
+    {
+      return match
+    }
+
+    return viewController.children.lazy
+      .compactMap { findFlutterViewController(in: $0, for: messenger) }
+      .first
   }
 
   private static func findFlutterViewController(
