@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <cwchar>
 #include <memory>
 #include <new>
 
@@ -11,6 +12,41 @@ namespace restart_app {
 namespace {
 
 std::atomic<bool> restart_pending{false};
+
+constexpr wchar_t kPreviousProcessVariable[] = L"RESTART_APP_PREVIOUS_PID";
+constexpr DWORD kPreviousProcessTimeoutMs = 5000;
+
+// Windows loads this library before it calls the app's entry point, so waiting
+// here comes before any check for another running instance. The previous
+// process is already exiting and needs nothing from this one. The wait is
+// bounded, in case a library in the previous process blocks its exit.
+struct PreviousProcessWait {
+  PreviousProcessWait() {
+    wchar_t value[16] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(kPreviousProcessVariable, value, 16);
+    if (length == 0) {
+      return;
+    }
+    end_handover();
+    if (length >= 16) {
+      return;
+    }
+
+    const DWORD process_id = wcstoul(value, nullptr, 10);
+    if (process_id == 0 || process_id == GetCurrentProcessId()) {
+      return;
+    }
+    // The process has already exited if it cannot be opened.
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, process_id);
+    if (process != nullptr) {
+      WaitForSingleObject(process, kPreviousProcessTimeoutMs);
+      CloseHandle(process);
+    }
+  }
+};
+
+const PreviousProcessWait previous_process_wait;
 
 uintptr_t begin_thread(unsigned(__stdcall *entry)(void *), void *context) {
   return _beginthreadex(nullptr, 0, entry, context, 0, nullptr);
@@ -80,6 +116,15 @@ const RestartOperations &default_restart_operations() {
       SetEvent,     Sleep,           ResumeThread, TerminateProcess,
       CloseHandle,  ExitProcess};
   return operations;
+}
+
+void begin_handover() {
+  SetEnvironmentVariableW(kPreviousProcessVariable,
+                          std::to_wstring(GetCurrentProcessId()).c_str());
+}
+
+void end_handover() {
+  SetEnvironmentVariableW(kPreviousProcessVariable, nullptr);
 }
 
 bool try_begin_restart() {

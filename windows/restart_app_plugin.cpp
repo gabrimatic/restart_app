@@ -142,6 +142,7 @@ void RestartAppPlugin::HandleMethodCall(
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi = {};
 
+  begin_handover();
   BOOL ok = CreateProcessW(
       exe_path.c_str(), // Application path (handles spaces without quoting)
       cmd_buf.data(),   // Writable command line copy
@@ -152,9 +153,10 @@ void RestartAppPlugin::HandleMethodCall(
       nullptr,                                     // Inherit environment
       nullptr,                                     // Inherit working directory
       &si, &pi);
+  const DWORD error = GetLastError();
+  end_handover();
 
   if (!ok) {
-    const DWORD error = GetLastError();
     cancel_restart();
     result->Error("RESTART_FAILED",
                   "Failed to launch a new application instance (error " +

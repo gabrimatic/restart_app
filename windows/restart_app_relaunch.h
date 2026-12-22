@@ -25,6 +25,12 @@ struct RestartOperations {
 
 const RestartOperations &default_restart_operations();
 
+// Tells a process created between these calls to wait for this one to exit
+// before the app's own code runs. An app that allows one running instance would
+// otherwise find this process still closing and quit, leaving nothing open.
+void begin_handover();
+void end_handover();
+
 // Shared across all plugin instances and engines in the current process.
 bool try_begin_restart();
 void cancel_restart();
