@@ -1,5 +1,5 @@
-group 'gabrimatic.info.restart'
-version '1.0-SNAPSHOT'
+group = 'gabrimatic.info.restart'
+version = '1.0-SNAPSHOT'
 
 buildscript {
     ext.kotlin_version = '2.0.21'
@@ -52,9 +52,9 @@ if (!builtInKotlin && project.extensions.findByName('kotlin') == null) {
 }
 
 android {
-    namespace 'gabrimatic.info.restart'
+    namespace = 'gabrimatic.info.restart'
 
-    compileSdk 34
+    compileSdk = 34
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -66,7 +66,7 @@ android {
     }
 
     defaultConfig {
-        minSdk 21
+        minSdk = 21
     }
 
     testOptions {
