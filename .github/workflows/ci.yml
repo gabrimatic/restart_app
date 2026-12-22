@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: '3.47.7'
+          flutter-version: '3.50.3'
           cache: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -141,8 +141,8 @@ jobs:
             flutter: '3.44.0'
             dart: '3.12'
           - label: latest
-            flutter: '3.47.7'
-            dart: '3.13'
+            flutter: '3.50.3'
+            dart: '3.14'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -177,7 +177,7 @@ jobs:
             flutter: '3.22.0'
             options: '--minimum --target-sdk 34'
           - label: current-target
-            flutter: '3.47.7'
+            flutter: '3.50.3'
             options: '--target-sdk 37 --compile-minor 0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -210,8 +210,8 @@ jobs:
             agp: '9.0.1'
             gradle: '9.1.0'
             built_in_kotlin: 'false'
-          - flutter: '3.47.7'
-            agp: '9.1.0'
+          - flutter: '3.50.3'
+            agp: '9.3.1'
             gradle: '9.5.0'
             built_in_kotlin: 'true'
     steps:
@@ -222,7 +222,7 @@ jobs:
           cache: true
       # The example app covers the Flutter template (AGP 9 with built-in Kotlin
       # disabled). Flutter 3.44 exercises the first AGP 9 template with the
-      # legacy Kotlin Gradle Plugin, and Flutter 3.47 the built-in Kotlin path.
+      # legacy Kotlin Gradle Plugin, and current stable the built-in Kotlin path.
       - run: flutter create --platforms=android --project-name restart_app_agp9_smoke /tmp/restart_app_agp9_smoke
       - name: Pin AGP ${{ matrix.agp }} and Gradle ${{ matrix.gradle }}
         working-directory: /tmp/restart_app_agp9_smoke/android
@@ -266,7 +266,7 @@ jobs:
           python-version: '3.13'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: '3.47.7'
+          flutter-version: '3.50.3'
           cache: true
       - name: Extract and verify the shared candidate
         run: >-
@@ -328,7 +328,7 @@ jobs:
           python-version: '3.13'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: '3.47.7'
+          flutter-version: '3.50.3'
           cache: true
       - name: Extract and verify the shared candidate
         run: >-
@@ -390,7 +390,7 @@ jobs:
           python-version: '3.13'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: '3.47.7'
+          flutter-version: '3.50.3'
           cache: true
       - name: Extract and verify the shared candidate
         run: >-
@@ -441,7 +441,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          flutter-version: '3.47.7'
+          flutter-version: '3.50.3'
           cache: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
