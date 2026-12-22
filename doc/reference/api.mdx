@@ -36,7 +36,7 @@ On web, only `RestartMode.platformDefault` is supported. `webOrigin` determines 
 
 Relative URLs resolve against `document.baseURI`, including an HTML `<base href>` element. URLs match the same document when they are equal after removing their fragments. The default reload does not change the URL to your app's initial route.
 
-An app embedded in an iframe reloads its own frame.
+An app embedded in an iframe reloads its own frame. `javascript:` URLs are rejected with `RESTART_FAILED`.
 
 ## Restart.restartCapability
 
@@ -79,7 +79,7 @@ Native platforms may perform the restart after sending a successful result. A fa
 | `notificationFallback` | Whether the iOS notification fallback is available. This does not report notification permission. |
 | `engineRestartConfigured` | Whether the host has configured engine restart. |
 | `platformDefaultMode` | The mode selected for `RestartMode.platformDefault`. |
-| `reason` | An optional explanation of an unavailable or limited capability. |
+| `reason` | An optional explanation of an unavailable or limited capability. On Android, it tells you when the host app [keeps its Flutter engine](/product/platform-behavior/#kept-flutter-engines). |
 
 ## Failures
 
@@ -87,14 +87,22 @@ Platform errors are returned as `RestartResult` values with `success: false`. Re
 
 | Code | Meaning |
 | --- | --- |
+| `RESTART_FAILED` | The platform could not start the restart. `message` has the cause, such as a pinned Android app, a missing executable, or an app that allows only one running copy on macOS. The current app keeps running. |
+| `NOT_INITIALIZED` | Flutter cannot send platform messages from here yet. Call `WidgetsFlutterBinding.ensureInitialized()` first, and call from the main isolate. |
 | `MISSING_PLUGIN` | The native plugin is not registered. Rebuild the app after adding the package. |
 | `UNKNOWN_RESULT` | The native plugin returned an unrecognized response. |
 | `UNSUPPORTED_RESTART_MODE` | The requested mode is not supported on this platform. |
 | `IOS_ENGINE_RESTART_NOT_CONFIGURED` | The iOS host needs [plugin registration for replacement engines](/product/ios-engine-restart/#host-setup). |
 | `IOS_PROCESS_RESTART_UNSUPPORTED` | iOS cannot automatically relaunch the app in a new process. Use engine restart or offer the explicit notification fallback. |
-| `RESTART_ALREADY_IN_PROGRESS` | Android or a desktop platform is already handling an earlier restart request. |
+| `IOS_APP_NOT_ACTIVE` | The iOS app is in the background, or a system alert covers it. Ask again while the app is active. |
+| `IOS_NO_ACTIVE_WINDOW` | iOS has no visible window to restart, or your `windowProvider` returned `nil`. |
+| `IOS_UNSAFE_ROOT_REPLACEMENT` | The window's root is not a Flutter view controller. Provide a [`viewControllerInstaller`](/product/ios-engine-restart/#custom-windows-and-native-containers). |
+| `NOTIFICATION_DENIED` | The user has not allowed notifications, so the iOS notification fallback cannot run. |
+| `AUTHORIZATION_ERROR` | iOS could not ask for notification permission. |
+| `NOTIFICATION_FAILED` | iOS could not schedule the restart notification. |
+| `RESTART_ALREADY_IN_PROGRESS` | Android or a desktop platform is already handling an earlier restart request. On macOS, this also lasts while two copies stay open after the user cancels quitting. |
 | `IOS_RESTART_ALREADY_IN_PROGRESS` | iOS is already handling an engine restart or notification fallback. |
 
 Send one restart request per user action. Disable repeated taps as soon as the action starts. If the request fails, show the failure and let the user try again after addressing its cause.
 
-Call from the main isolate. If you invoke the API before `runApp`, first call `WidgetsFlutterBinding.ensureInitialized()`. See [background isolates](/product/background-isolates/) for worker coordination.
+Call from the main isolate. If you call the API before `runApp`, first call `WidgetsFlutterBinding.ensureInitialized()`. Otherwise the result has the code `NOT_INITIALIZED`. See [background isolates](/product/background-isolates/) for worker coordination.

@@ -48,4 +48,4 @@ The save callback must complete only after the write finishes. If the failure ca
 
 For a long-lived worker, send a message through a `SendPort` to a `ReceivePort` owned by the main isolate. Its listener can await any remaining writes and call `Restart.restartApp()`. Close the port when its owner is disposed.
 
-Initializing `BackgroundIsolateBinaryMessenger` enables platform-channel access in a worker, but does not coordinate the restart with the UI or other writes. Keep the restart decision on the main isolate.
+Without `BackgroundIsolateBinaryMessenger`, a restart request from a worker returns `NOT_INITIALIZED`. Initializing it enables platform-channel access in a worker, but does not coordinate the restart with the UI or other writes. Keep the restart decision on the main isolate.

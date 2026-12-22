@@ -50,8 +50,10 @@ Pass the app's existing error UI as `showError`, such as its snack bar or dialog
   accepted the request. A later native failure can leave the old app running;
   inspect native logs when startup does not run again.
 - Platform errors return failed results. `MISSING_PLUGIN` means native
-  registration is missing: fix registration and rebuild the app. If calling
-  before `runApp`, initialize the Flutter binding before using the channel.
+  registration is missing: fix registration and rebuild the app.
+  `NOT_INITIALIZED` means the call came before
+  `WidgetsFlutterBinding.ensureInitialized()` or from a background isolate.
+  `RESTART_FAILED` leaves the current app open, with the cause in `message`.
 - Disable repeated restart actions once a request starts. Keep them disabled
   after acceptance; allow another attempt if the request fails. Check
   `context.mounted` before updating UI after an await. Do not retry in a loop.
@@ -77,7 +79,14 @@ Notification title and body only customize the explicit iOS notification mode;
 they do not select it. Never switch to notification fallback automatically when
 iOS engine setup is missing.
 
+On Android, a host that keeps its Flutter engine, such as an add-to-app host
+with a cached engine or an app that uses `audio_service`, needs
+`RestartMode.process` to start Dart again. An app pinned to the screen cannot be
+relaunched and returns `RESTART_FAILED`.
+
 On macOS, a termination delegate can prevent the old instance from quitting.
+An app that allows only one running copy returns `RESTART_FAILED` there, but
+restarts normally on Windows.
 Windows MSIX/Store packaging can restrict standard process launching. Check
 restart behavior in the app's actual distribution format.
 

@@ -20,11 +20,25 @@ The default restart relaunches the app's main activity and starts Flutter again.
 
 Use `RestartMode.process` to also end the existing process. `forceKill: true` selects the same behavior. A restart requires an attached activity and an app entry that Android can launch.
 
+Request a restart while the app is visible. Android can block an app from opening its screen from the background. The app then starts fresh when the user returns to it, and a process restart closes it until then.
+
+If another app opened yours on its own screen stack, for example from a share sheet, the restart opens your app in its own task and closes the old screen.
+
+### Pinned apps and kiosks
+
+Android does not relaunch an app that is pinned to the screen. The restart returns `RESTART_FAILED` and the app stays open. Unpin the app first. Kiosk apps that a device owner allows for lock task mode restart normally.
+
+### Kept Flutter engines
+
+Some host apps keep their Flutter engine when the activity closes. Add-to-app hosts with a cached engine do this, and so does the `audio_service` package. The default restart then relaunches the activity, but the same Dart code keeps running.
+
+Use `RestartMode.process` to start Dart again in these apps. When the activity is a `FlutterActivity`, the `reason` field of [`Restart.restartCapability()`](/reference/api/#restart-restartcapability) tells you that the engine is kept.
+
 ## iOS
 
 The default restart creates a new Flutter engine, runs Dart again, registers plugins, and replaces the Flutter view controller. The old engine is then destroyed. `RestartMode.flutterEngine` selects this behavior explicitly.
 
-Complete the [iOS setup](/product/ios-engine-restart/) and request the restart while the app is active. The iOS process stays alive, so native globals and singletons are not reset.
+Complete the [iOS setup](/product/ios-engine-restart/) and request the restart while the app is active. If the user leaves the app right after the request is accepted, the restart runs when they return. With several windows open, only the window that asked restarts. The iOS process stays alive, so native globals and singletons are not reset.
 
 iOS has no public API for an automatic full process restart. The optional `RestartMode.notificationFallback` schedules a local notification and closes the app. Reopening it requires notification permission and a notification tap.
 
@@ -34,22 +48,34 @@ A restart reloads the whole Flutter web app. By default, the URL is unchanged, i
 
 Pass `webOrigin` to choose a different URL or hash route. Despite the parameter name, it accepts destinations such as `/my-app/` and `#/home`, as well as full URLs. It also reloads the app when the destination differs only by its hash. See [web destinations](/reference/api/#web-destinations) for URL resolution and browser history.
 
+If your page uses a `beforeunload` handler, the browser can ask the user before it reloads. When the user stays, the app keeps running even though the result was successful.
+
 The web implementation supports both JavaScript and WebAssembly builds. With path routing, your server must serve the Flutter app at the destination URL.
 
 ## macOS
 
 A restart opens a new instance through `NSWorkspace`, then asks the existing instance to quit. Both supported modes resolve to `process`.
 
-A launch failure returns `RESTART_FAILED`. The app's termination delegate can cancel or postpone quitting, leaving the old instance open. Check this behavior in your signed app, including any sandbox or unsaved-document handling.
+A launch failure returns `RESTART_FAILED` and leaves the app open. This includes an app that was moved or deleted while running.
+
+The new instance opens before the old one quits, so an app that allows only one running copy cannot restart this way. If macOS opens no second copy, or the new copy quits right away, the result is `RESTART_FAILED` and the current app stays open.
+
+The app can cancel or postpone quitting, for example with `AppLifecycleListener.onExitRequested` or an unsaved-changes prompt. Both copies then stay open. You can restart again after the extra copy is closed.
+
+The new instance starts without the original command-line arguments.
 
 ## Linux
 
 A restart runs the app executable again through `execv`, replacing the running program while keeping the same process ID. Both supported modes resolve to `process`.
+
+The environment and the current working directory stay the same. If an update replaced the executable, the new version starts. The app is not asked whether it can quit, so `AppLifecycleListener.onExitRequested` does not run.
 
 The executable must remain accessible. If your app uses command-line arguments, follow the [Linux setup](/reference/linux/) to keep them after a restart. If a deferred `execv` call fails, the existing app stays open and the failure is written to the native log.
 
 ## Windows
 
 A restart opens a new app process through `CreateProcess` and ends the existing process. Both supported modes resolve to `process`, and the original command line is preserved.
+
+The app's code in the new process starts after the old process has exited, so apps that allow only one running copy can restart. The app is not asked whether it can quit, so `AppLifecycleListener.onExitRequested` does not run.
 
 This uses standard desktop process launching. MSIX and Store apps can require package activation instead, so verify the distribution format you use. A launch restriction returns `RESTART_FAILED` before the existing process is ended.

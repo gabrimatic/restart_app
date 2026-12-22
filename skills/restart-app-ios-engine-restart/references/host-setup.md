@@ -72,7 +72,7 @@ Rebuild the iOS app after changing Swift code. Hot reload does not apply these c
 
 ## Custom windows and native containers
 
-Request engine restart while the app is active. The default installer replaces a root `FlutterViewController` in a visible window, selected from foreground-active scenes with preference for the key window.
+Request engine restart while the app is active. The default installer replaces the root `FlutterViewController` of the window that shows the engine that asked. If that engine has no window, it uses a visible window from a foreground-active scene and prefers the key window.
 
 For a host with several windows, provide `windowProvider` to select the intended one. Returning `nil` produces `IOS_NO_ACTIVE_WINDOW`; it does not select another window. For an embedded Flutter view, provide `viewControllerInstaller` to install the replacement controller in the host's container. Without it, a non-Flutter root controller produces `IOS_UNSAFE_ROOT_REPLACEMENT`.
 

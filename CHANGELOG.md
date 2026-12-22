@@ -1,5 +1,17 @@
 ## 1.10.3
 
+* Windows: apps that allow only one running copy now restart. Before, the new copy started while the old one was still closing, so both quit.
+* macOS: apps that allow only one running copy now stay open and return `RESTART_FAILED`. Before, the app quit and did not reopen. You can also restart again after the user cancels quitting and closes the extra copy.
+* Android: a restart now works when another app opened yours in its own task. Before, nothing happened and later requests were rejected.
+* Android: an app pinned to the screen now returns `RESTART_FAILED` and stays open. Before, the default restart did nothing and a process restart closed the app.
+* Android: the old screen now closes when the restart opens in a different task. If Android ignores a launch, you can request a restart again after 10 seconds.
+* Android: `Restart.restartCapability()` now explains in `reason` when the host app keeps its Flutter engine, as `audio_service` does. Use `RestartMode.process` to start Dart again in these apps.
+* iOS: with several windows open, only the window that asked restarts. Before, a different window could restart and lose its state.
+* iOS: a restart accepted just before the user leaves the app now runs when they return. Before, it was dropped.
+* iOS: a native overlay window no longer blocks the restart, and an engine that the host app holds below a native screen is now closed.
+* Web: `javascript:` URLs in `webOrigin` are now rejected. Before, they ran as a script.
+* Calls made before Flutter is initialized, or from an isolate without a messenger, now return `NOT_INITIALIZED` instead of throwing.
+* Documented every result code and how each platform handles these cases.
 * Replaced Gradle syntax in the Android build file that Gradle 10 removes. The supported Android versions are unchanged.
 * Removed the ignored `package` attribute from the Android manifest, which printed a warning on every build.
 * Updated the agent skill example so it analyzes cleanly on current Flutter.

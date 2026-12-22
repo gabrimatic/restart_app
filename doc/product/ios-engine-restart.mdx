@@ -99,7 +99,7 @@ The native process stays alive. Swift and Objective-C globals, native singletons
 
 ## Custom windows and native containers
 
-For a standard Flutter app, the plugin selects a visible window in a foreground-active `UIWindowScene`, preferring its key window, and replaces the root `FlutterViewController`.
+For a standard Flutter app, the plugin restarts the window that shows the engine that asked, and replaces its root `FlutterViewController`. Other windows, such as a second window on iPad, keep running. If the request comes from an engine without a window, the plugin selects a visible window in a foreground-active `UIWindowScene`, preferring its key window.
 
 If your host owns several windows, pass a `windowProvider` to `configureEngineRestart` to select the intended window. Returning `nil` rejects the request with `IOS_NO_ACTIVE_WINDOW` instead of selecting another window.
 
