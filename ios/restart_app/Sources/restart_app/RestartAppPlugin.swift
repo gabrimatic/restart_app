@@ -26,8 +26,10 @@ private struct SystemRestartNotificationService: RestartNotificationService {
   }
 
   func removePendingRestartNotification() {
-    UNUserNotificationCenter.current()
-      .removePendingNotificationRequests(withIdentifiers: ["restart_app"])
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ["restart_app"])
+    // It stays in Notification Center when the user opens the app another way.
+    center.removeDeliveredNotifications(withIdentifiers: ["restart_app"])
   }
 }
 
