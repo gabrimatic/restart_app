@@ -2,12 +2,19 @@ import Cocoa
 import FlutterMacOS
 
 public class RestartAppPlugin: NSObject, FlutterPlugin {
-  // All access occurs on the main queue. Keep this process-wide because a host
-  // can register the plugin with more than one Flutter engine.
-  private static var restartPending = false
-  // The copy that an accepted restart opened. The old copy can outlive it when
-  // the user cancels quitting.
-  private static var replacement: NSRunningApplication?
+  // All access occurs on the main thread. Keep this state process-wide because
+  // a host can register the plugin with more than one Flutter engine.
+  private static var relaunch: Relaunch?
+  // True from an accepted request until the app answers whether it quits.
+  private static var isQuitting = false
+  private static var askedDart = false
+  private static var quitDeadline = Date()
+  private static var quitTimer: Timer?
+  private static var powerOffObserver: NSObjectProtocol?
+
+  // An app delegate can refuse to quit, finish some work, and then quit by
+  // itself. The relaunch stays armed for this long after a refusal.
+  private static let refusalGracePeriod: TimeInterval = 10
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "restart", binaryMessenger: registrar.messenger)
@@ -16,8 +23,8 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    // NSWorkspace and NSApp must be used on the main thread; hop explicitly in
-    // case the host app routes platform channels through a custom task runner.
+    // AppKit must be used on the main thread; hop explicitly in case the host
+    // app routes platform channels through a custom task runner.
     DispatchQueue.main.async {
       self.handleOnMain(call, result: result)
     }
@@ -48,11 +55,7 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      if let replacement = RestartAppPlugin.replacement, replacement.isTerminated {
-        RestartAppPlugin.finishRestart()
-      }
-
-      guard !RestartAppPlugin.restartPending else {
+      guard !RestartAppPlugin.isQuitting else {
         result(
           FlutterError(
             code: "RESTART_ALREADY_IN_PROGRESS",
@@ -61,75 +64,202 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
           ))
         return
       }
-      RestartAppPlugin.restartPending = true
 
-      let url = Bundle.main.bundleURL
-      let config = NSWorkspace.OpenConfiguration()
-      config.createsNewApplicationInstance = true
-      // NSApp.terminate(nil) uses AppKit's termination sequence. The app
-      // delegate can postpone or cancel it, for example to save a document.
-      NSWorkspace.shared.openApplication(at: url, configuration: config) { application, error in
-        DispatchQueue.main.async {
-          if let error = error {
-            RestartAppPlugin.fail(
-              "Failed to launch new application instance: \(error.localizedDescription)", result)
-            return
-          }
-          guard let application = application else {
-            RestartAppPlugin.fail("The new application instance did not launch.", result)
-            return
-          }
-          // An app that prohibits multiple instances gets itself back here.
-          guard application.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
-            RestartAppPlugin.fail(
-              "macOS did not open a second instance. The app may prohibit multiple instances "
-                + "with LSMultipleInstancesProhibited.", result)
-            return
-          }
-
-          // An app that checks for another running copy closes the new one right
-          // away. Quitting then would leave the user without the app.
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            guard !application.isTerminated else {
-              RestartAppPlugin.fail(
-                "The new application instance quit while starting. The app may allow only one "
-                  + "running instance.", result)
-              return
-            }
-
-            RestartAppPlugin.replacement = application
-            if structuredResult {
-              result([
-                "success": true,
-                "mode": "process",
-              ])
-            } else {
-              result("ok")
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-              guard !application.isTerminated else {
-                NSLog("[restart_app] Restart aborted: the new instance quit while starting.")
-                RestartAppPlugin.finishRestart()
-                return
-              }
-              // Retain the guard if the host vetoes termination. A replacement
-              // already exists, so retrying would create another instance.
-              NSApp?.terminate(nil)
-            }
-          }
-        }
+      do {
+        try RestartAppPlugin.armRelaunch()
+      } catch {
+        result(
+          FlutterError(
+            code: "RESTART_FAILED", message: error.localizedDescription, details: nil))
+        return
       }
+
+      // Stop watching an earlier refusal. It must not cancel this request.
+      RestartAppPlugin.quitTimer?.invalidate()
+      RestartAppPlugin.isQuitting = true
+      if structuredResult {
+        result([
+          "success": true,
+          "mode": "process",
+        ])
+      } else {
+        result("ok")
+      }
+
+      // Let the result reach Dart first. Quit from a timer: inside a main queue
+      // block, a delegate that returns .terminateLater could never use the main
+      // queue to reply, and the app would freeze.
+      RunLoop.main.add(
+        Timer(timeInterval: 0.1, repeats: false) { _ in RestartAppPlugin.quit() },
+        forMode: .common)
     } else {
       result(FlutterMethodNotImplemented)
     }
   }
-  private static func finishRestart() {
-    restartPending = false
-    replacement = nil
+
+  /// Prepares to open the app again, or throws while the app can still stay open.
+  private static func armRelaunch() throws {
+    let bundle = Bundle.main
+    guard let executable = bundle.executablePath,
+      FileManager.default.isExecutableFile(atPath: executable)
+    else {
+      throw RelaunchError(
+        errorDescription: "The app was moved or deleted while running. No executable at "
+          + "\(bundle.executablePath ?? bundle.bundlePath).")
+    }
+
+    // A refused restart can still be armed. Use it again.
+    if let relaunch = relaunch, relaunch.isWaiting {
+      return
+    }
+    do {
+      relaunch = try Relaunch(bundle: bundle)
+    } catch {
+      throw RelaunchError(
+        errorDescription: "Could not prepare to open the app again: \(error.localizedDescription)")
+    }
+    if powerOffObserver == nil {
+      powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+      ) { _ in
+        cancelRestart("the user is logging out or shutting down")
+      }
+    }
   }
 
-  private static func fail(_ message: String, _ result: FlutterResult) {
-    finishRestart()
-    result(FlutterError(code: "RESTART_FAILED", message: message, details: nil))
+  /// Asks the app to quit, as the Quit menu item does. The app can decline.
+  private static func quit() {
+    guard let relaunch = relaunch else {
+      isQuitting = false
+      return
+    }
+    guard relaunch.isWaiting else {
+      cancelRestart("the process that opens the app again ended")
+      return
+    }
+
+    askedDart = false
+    quitDeadline = Date() + refusalGracePeriod
+    NSApp?.terminate(nil)
+
+    // This runs only if the app did not quit, or did not quit yet. The timer
+    // uses the default run loop mode, so it pauses while an alert is open.
+    checkIfAppStaysOpen()
+    guard self.relaunch != nil else { return }
+    quitTimer?.invalidate()
+    quitTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+      checkIfAppStaysOpen()
+    }
+  }
+
+  private static func checkIfAppStaysOpen() {
+    if isWaitingForDart {
+      askedDart = true
+      isQuitting = true
+      return
+    }
+    if askedDart {
+      cancelRestart("onExitRequested returned AppExitResponse.cancel")
+      return
+    }
+    if NSApp?.windows.contains(where: { $0.attachedSheet != nil }) ?? false {
+      // The app delegate is still asking the user.
+      quitDeadline = Date() + refusalGracePeriod
+      return
+    }
+    // The app delegate refused. Another request may ask it again.
+    isQuitting = false
+    if Date() >= quitDeadline {
+      cancelRestart("the app delegate did not allow the app to quit")
+    }
+  }
+
+  /// Whether Flutter is waiting for Dart to answer a request to quit.
+  ///
+  /// FlutterAppDelegate refuses the first request, asks Dart, and quits again
+  /// if Dart agrees. Flutter has no public API that reports the answer. Without
+  /// this property, a refusal by Dart counts as one by the app delegate.
+  private static var isWaitingForDart: Bool {
+    guard let delegate = NSApp?.delegate as? NSObject,
+      delegate.responds(to: NSSelectorFromString("terminationHandler")),
+      let handler = delegate.value(forKey: "terminationHandler") as? NSObject,
+      handler.responds(to: NSSelectorFromString("shouldTerminate"))
+    else {
+      return false
+    }
+    return handler.value(forKey: "shouldTerminate") as? Bool ?? false
+  }
+
+  /// Keeps the app open and makes sure that a later quit does not reopen it.
+  private static func cancelRestart(_ reason: String) {
+    quitTimer?.invalidate()
+    quitTimer = nil
+    isQuitting = false
+    if let relaunch = relaunch {
+      NSLog("[restart_app] Restart cancelled: \(reason).")
+      relaunch.cancel()
+    }
+    relaunch = nil
+  }
+}
+
+private struct RelaunchError: LocalizedError {
+  let errorDescription: String?
+}
+
+/// Opens the app again after this process is gone.
+///
+/// The new copy must not start earlier. It would load data that this one has
+/// not saved yet, and an app that allows one running copy would close it.
+/// A shell waits for the end of its input, which comes when this process ends
+/// for any reason, including a crash while quitting. It runs in the app's
+/// sandbox and keeps nothing else from the app.
+private final class Relaunch {
+  // $0 is the app and $1 is this process. A line of input cancels the relaunch.
+  // While macOS still lists the old copy of an app that prohibits multiple
+  // instances, `open` succeeds without opening anything.
+  private static let script = """
+    read -r cancelled && exit 0
+    tries=0
+    while [ $tries -lt 50 ] && [ -n "$(/usr/bin/lsappinfo find "pid=$1")" ]; do
+      tries=$((tries + 1))
+      /bin/sleep 0.1
+    done
+    tries=0
+    until /usr/bin/open -n -a "$0"; do
+      tries=$((tries + 1))
+      [ $tries -lt 10 ] || exit 1
+      /bin/sleep 0.5
+    done
+    """
+
+  private let shell = Process()
+  private let input = Pipe()
+
+  init(bundle: Bundle) throws {
+    // Another process that the app starts must not keep the input open.
+    let writer = input.fileHandleForWriting.fileDescriptor
+    _ = fcntl(writer, F_SETFD, FD_CLOEXEC)
+    _ = fcntl(writer, F_SETNOSIGPIPE, 1)
+
+    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+    shell.arguments = [
+      "-c", Relaunch.script, bundle.bundlePath,
+      String(ProcessInfo.processInfo.processIdentifier),
+    ]
+    // `open` passes its environment on. Start the app with the default one.
+    shell.environment = [:]
+    shell.standardInput = input
+    shell.standardOutput = FileHandle.nullDevice
+    shell.standardError = FileHandle.nullDevice
+    try shell.run()
+    input.fileHandleForReading.closeFile()
+  }
+
+  var isWaiting: Bool { shell.isRunning }
+
+  func cancel() {
+    _ = write(input.fileHandleForWriting.fileDescriptor, "\n", 1)
+    input.fileHandleForWriting.closeFile()
   }
 }
