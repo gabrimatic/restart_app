@@ -15,6 +15,7 @@ std::atomic<bool> restart_pending{false};
 
 constexpr wchar_t kPreviousProcessVariable[] = L"RESTART_APP_PREVIOUS_PID";
 constexpr DWORD kPreviousProcessTimeoutMs = 5000;
+constexpr DWORD kDesktopConnectionMs = 300;
 
 // Windows loads this library before it calls the app's entry point, so waiting
 // here comes before any check for another running instance. The previous
@@ -101,6 +102,11 @@ unsigned __stdcall restart_worker(void *argument) {
     cancel_restart();
     return 0;
   }
+
+  // The new process waits for this one to exit. Let it connect to the desktop
+  // first. Windows opens its window in front only if its parent process has the
+  // foreground at that moment, and behind other windows otherwise.
+  operations.sleep(kDesktopConnectionMs);
 
   close_process_handles(context->process, context->thread, operations);
   context.reset();
