@@ -17,6 +17,10 @@ dependencies. The package itself supports older SDKs; see its
 [requirements](https://gabrimatic.github.io/restart_app/quickstart/#requirements). Your Flutter version also determines
 which OS versions you can run.
 
+Run it on Android, iOS, web, macOS, Linux, or Windows. On desktop, and with
+**Process restart** on Android, a restart ends the `flutter run` session. The
+restarted app keeps running.
+
 Select **Restart app** to use the platform default. The screen shows which state
 survives the restart and whether other Flutter packages remain usable. Other
 buttons let you try explicit modes and view errors for unsupported requests.
@@ -25,6 +29,12 @@ try again.
 
 On the web, the example uses path URLs. **Restart with explicit web URL** reloads
 the current URL through the `webOrigin` option.
+
+## Linux setup
+
+[main.cc](linux/runner/main.cc) registers the command-line arguments, so a
+restart keeps them. See the
+[Linux guide](https://gabrimatic.github.io/restart_app/reference/linux/).
 
 ## iOS setup
 

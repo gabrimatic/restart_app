@@ -304,6 +304,8 @@ jobs:
           xvfb-run -a python3 .github/ci/run_desktop_proof.py
           "$RUNNER_TEMP/restart_proof/build/linux/x64/release/bundle/restart_proof"
           --cycles 30 --output "$RUNNER_TEMP/desktop-proof/desktop-proof.json"
+      - name: Build the Linux example
+        run: cd example && flutter pub get && flutter build linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -363,8 +365,8 @@ jobs:
           python3 .github/ci/run_desktop_proof.py
           "$RUNNER_TEMP/restart_proof/build/macos/Build/Products/Debug/restart_proof.app"
           --cycles 30 --output "$RUNNER_TEMP/desktop-proof/desktop-proof.json"
-      - name: Build the iOS example
-        run: cd example && flutter pub get && flutter build ios --no-codesign
+      - name: Build the iOS and macOS example
+        run: cd example && flutter pub get && flutter build ios --no-codesign && flutter build macos
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -426,6 +428,11 @@ jobs:
           python .github/ci/run_desktop_proof.py
           "$env:RUNNER_TEMP/restart_proof/build/windows/x64/runner/Release/restart_proof.exe"
           --cycles 30 --output "$env:RUNNER_TEMP/desktop-proof/desktop-proof.json"
+      - name: Build the Windows example
+        run: |
+          flutter pub get
+          flutter build windows
+        working-directory: example
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
