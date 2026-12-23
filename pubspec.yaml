@@ -12,6 +12,9 @@ topics:
   - agent-skills
 funding:
   - https://www.buymeacoffee.com/gabrimatic
+screenshots:
+  - description: One call restarts the app. Memory starts again, and saved data stays.
+    path: assets/hero.png
 
 environment:
   sdk: ^3.4.0

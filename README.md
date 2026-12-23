@@ -2,7 +2,11 @@
 
 [![pub package](https://img.shields.io/pub/v/restart_app.svg)](https://pub.dev/packages/restart_app) [![likes](https://img.shields.io/pub/likes/restart_app)](https://pub.dev/packages/restart_app/score) [![pub points](https://img.shields.io/pub/points/restart_app)](https://pub.dev/packages/restart_app/score)
 
-Restart your Flutter app from Dart on Android, iOS, web, macOS, Linux, and Windows.
+**Restart your Flutter app from Dart on Android, iOS, web, macOS, Linux, and Windows.**
+
+<p align="center">
+  <img src="https://github.com/gabrimatic/restart_app/raw/master/assets/hero.png" width="860" alt="One call to Restart.restartApp, and the example app before and after it: the count in memory goes from 4 back to 0, and the saved number of app starts goes from 2 to 3">
+</p>
 
 [Documentation](https://gabrimatic.github.io/restart_app/) · [API reference](https://gabrimatic.github.io/restart_app/reference/api/) · [Example](https://github.com/gabrimatic/restart_app/tree/master/example)
 
@@ -27,6 +31,14 @@ import 'package:restart_app/restart_app.dart';
 
 await Restart.restartApp();
 ```
+
+On iOS, add the [setup](#ios-setup) below first.
+
+<p align="center">
+  <img src="https://github.com/gabrimatic/restart_app/raw/master/assets/demo.gif" width="430" alt="The example app on iOS: four taps, a restart, and a fresh start with the saved data still there">
+</p>
+
+Everything in memory starts again. Data that your app has saved stays.
 
 ## iOS setup
 
