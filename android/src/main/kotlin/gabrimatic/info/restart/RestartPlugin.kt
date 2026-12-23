@@ -9,10 +9,14 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -25,6 +29,9 @@ class RestartPlugin :
     MethodCallHandler,
     ActivityAware {
     private lateinit var channel: MethodChannel
+
+    // Identifies the engine that sent a request. An activity can show more than one.
+    private var messenger: BinaryMessenger? = null
     private var activity: Activity? = null
 
     private class PendingRestart(
@@ -78,10 +85,43 @@ class RestartPlugin :
         fun isVisible(activity: Activity): Boolean = activity.window?.decorView?.windowVisibility == View.VISIBLE
 
         /** Whether the engine outlives [activity], as with a cached engine or one the host provides. */
-        fun keepsFlutterEngine(activity: Activity?): Boolean = activity is FlutterActivity && !activity.shouldDestroyEngineWithHost()
+        fun keepsFlutterEngine(
+            activity: Activity?,
+            messenger: BinaryMessenger?,
+        ): Boolean =
+            when (activity) {
+                is FlutterActivity -> {
+                    !activity.shouldDestroyEngineWithHost()
+                }
+
+                // FlutterFragmentActivity.shouldDestroyEngineWithHost() is false by default, even
+                // when the engine closes with the activity. Only the fragment has the answer.
+                is FragmentActivity -> {
+                    val fragment = messenger?.let { findFlutterFragment(activity.supportFragmentManager, it) }
+                    fragment != null && !fragment.shouldDestroyEngineWithHost()
+                }
+
+                else -> {
+                    false
+                }
+            }
+
+        /** Finds the fragment that shows the engine of [messenger], also inside other fragments. */
+        fun findFlutterFragment(
+            manager: FragmentManager,
+            messenger: BinaryMessenger,
+        ): FlutterFragment? =
+            manager.fragments.filter { it.isAdded }.firstNotNullOfOrNull { fragment ->
+                if (fragment is FlutterFragment && fragment.flutterEngine?.dartExecutor === messenger) {
+                    fragment
+                } else {
+                    findFlutterFragment(fragment.childFragmentManager, messenger)
+                }
+            }
     }
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
+        messenger = flutterPluginBinding.binaryMessenger
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "restart")
         channel.setMethodCallHandler(this)
     }
@@ -110,7 +150,7 @@ class RestartPlugin :
                         "notificationFallback" to false,
                         "engineRestartConfigured" to false,
                         "platformDefaultMode" to "platformDefault",
-                        "reason" to if (keepsFlutterEngine(activity)) KEPT_ENGINE_REASON else null,
+                        "reason" to if (keepsFlutterEngine(activity, messenger)) KEPT_ENGINE_REASON else null,
                     ),
                 )
             }
@@ -152,6 +192,10 @@ class RestartPlugin :
                         null,
                     )
                     return
+                }
+
+                if (!forceKill && keepsFlutterEngine(currentActivity, messenger)) {
+                    Log.w("RestartPlugin", KEPT_ENGINE_REASON)
                 }
 
                 val request = PendingRestart(currentActivity, forceKill)
@@ -246,6 +290,7 @@ class RestartPlugin :
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        messenger = null
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
