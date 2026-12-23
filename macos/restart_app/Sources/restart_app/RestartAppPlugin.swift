@@ -178,12 +178,16 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
   ///
   /// FlutterAppDelegate refuses the first request, asks Dart, and quits again
   /// if Dart agrees. Flutter has no public API that reports the answer. Without
-  /// this property, a refusal by Dart counts as one by the app delegate.
+  /// this property, the grace period starts when Dart is asked.
+  ///
+  /// value(forKey:) raises an exception for a key that the class itself does not
+  /// have. SwiftUI's app delegate only forwards to the host's delegate, but
+  /// responds(to:) is true for it, so ask the class.
   private static var isWaitingForDart: Bool {
     guard let delegate = NSApp?.delegate as? NSObject,
-      delegate.responds(to: NSSelectorFromString("terminationHandler")),
+      type(of: delegate).instancesRespond(to: NSSelectorFromString("terminationHandler")),
       let handler = delegate.value(forKey: "terminationHandler") as? NSObject,
-      handler.responds(to: NSSelectorFromString("shouldTerminate"))
+      type(of: handler).instancesRespond(to: NSSelectorFromString("shouldTerminate"))
     else {
       return false
     }
