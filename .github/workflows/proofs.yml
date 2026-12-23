@@ -243,10 +243,13 @@ jobs:
           simulator_id="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$simulator_id"
           echo "IOS_SIMULATOR_ID=$simulator_id" >> "$GITHUB_ENV"
+          # Tests that start while the simulator still boots run into their timeouts.
+          xcrun simctl bootstatus "$simulator_id" -b
       - name: Run native RunnerTests
         run: >-
           xcodebuild test
           -workspace example/ios/Runner.xcworkspace
           -scheme Runner
           -destination "platform=iOS Simulator,id=$IOS_SIMULATOR_ID"
+          -parallel-testing-enabled NO
           CODE_SIGNING_ALLOWED=NO
