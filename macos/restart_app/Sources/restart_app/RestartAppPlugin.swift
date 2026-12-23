@@ -240,9 +240,11 @@ private final class Relaunch {
     _ = fcntl(writer, F_SETFD, FD_CLOEXEC)
     _ = fcntl(writer, F_SETNOSIGPIPE, 1)
 
-    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+    // The shell gets the app's environment. With -p, it does not run functions or
+    // startup files from there. /bin/sh can be a shell that does not know -p.
+    shell.executableURL = URL(fileURLWithPath: "/bin/bash")
     shell.arguments = [
-      "-c", Relaunch.script, bundle.bundlePath,
+      "-p", "-c", Relaunch.script, bundle.bundlePath,
       String(ProcessInfo.processInfo.processIdentifier),
     ]
     shell.standardInput = input
