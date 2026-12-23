@@ -89,21 +89,27 @@ class RestartPlugin :
             activity: Activity?,
             messenger: BinaryMessenger?,
         ): Boolean =
-            when (activity) {
-                is FlutterActivity -> {
-                    !activity.shouldDestroyEngineWithHost()
-                }
+            try {
+                when (activity) {
+                    is FlutterActivity -> {
+                        !activity.shouldDestroyEngineWithHost()
+                    }
 
-                // FlutterFragmentActivity.shouldDestroyEngineWithHost() is false by default, even
-                // when the engine closes with the activity. Only the fragment has the answer.
-                is FragmentActivity -> {
-                    val fragment = messenger?.let { findFlutterFragment(activity.supportFragmentManager, it) }
-                    fragment != null && !fragment.shouldDestroyEngineWithHost()
-                }
+                    // FlutterFragmentActivity.shouldDestroyEngineWithHost() is false by default, even
+                    // when the engine closes with the activity. Only the fragment has the answer.
+                    is FragmentActivity -> {
+                        val fragment = messenger?.let { findFlutterFragment(activity.supportFragmentManager, it) }
+                        fragment != null && !fragment.shouldDestroyEngineWithHost()
+                    }
 
-                else -> {
-                    false
+                    else -> {
+                        false
+                    }
                 }
+            } catch (e: RuntimeException) {
+                // A host can override these methods, and a fragment can close while it is being
+                // read. The answer only explains the restart, so it must not stop one.
+                false
             }
 
         /** Finds the fragment that shows the engine of [messenger], also inside other fragments. */
