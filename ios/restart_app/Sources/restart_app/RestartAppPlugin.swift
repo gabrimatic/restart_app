@@ -10,6 +10,9 @@ protocol RestartNotificationService {
 }
 
 private struct SystemRestartNotificationService: RestartNotificationService {
+  // All access occurs on the main queue. Shared by every engine in the app.
+  private static var activeObserver: NSObjectProtocol?
+
   func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
     UNUserNotificationCenter.current().getNotificationSettings { settings in
       completion(settings.authorizationStatus)
@@ -26,10 +29,36 @@ private struct SystemRestartNotificationService: RestartNotificationService {
   }
 
   func removePendingRestartNotification() {
-    let center = UNUserNotificationCenter.current()
-    center.removePendingNotificationRequests(withIdentifiers: ["restart_app"])
-    // It stays in Notification Center when the user opens the app another way.
-    center.removeDeliveredNotifications(withIdentifiers: ["restart_app"])
+    UNUserNotificationCenter.current()
+      .removePendingNotificationRequests(withIdentifiers: ["restart_app"])
+    DispatchQueue.main.async {
+      Self.removeDeliveredRestartNotificationWhenActive()
+    }
+  }
+
+  /// A delivered notification stays in Notification Center when the user opens
+  /// the app another way. iOS can also start the app in the background. The user
+  /// still needs the notification then.
+  private static func removeDeliveredRestartNotificationWhenActive() {
+    guard UIApplication.shared.applicationState != .active else {
+      UNUserNotificationCenter.current()
+        .removeDeliveredNotifications(withIdentifiers: ["restart_app"])
+      return
+    }
+
+    guard activeObserver == nil else {
+      return
+    }
+    activeObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+      if let observer = activeObserver {
+        NotificationCenter.default.removeObserver(observer)
+      }
+      activeObserver = nil
+      UNUserNotificationCenter.current()
+        .removeDeliveredNotifications(withIdentifiers: ["restart_app"])
+    }
   }
 }
 
