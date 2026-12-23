@@ -7,13 +7,12 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
   private static var relaunch: Relaunch?
   // True from an accepted request until the app answers whether it quits.
   private static var isQuitting = false
-  private static var askedDart = false
   private static var quitDeadline = Date()
   private static var quitTimer: Timer?
   private static var powerOffObserver: NSObjectProtocol?
 
-  // An app delegate can refuse to quit, finish some work, and then quit by
-  // itself. The relaunch stays armed for this long after a refusal.
+  // An app can refuse to quit, finish some work, and then close itself. The
+  // relaunch stays armed for this long after a refusal.
   private static let refusalGracePeriod: TimeInterval = 10
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -138,12 +137,11 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
       return
     }
 
-    askedDart = false
-    quitDeadline = Date() + refusalGracePeriod
     NSApp?.terminate(nil)
 
     // This runs only if the app did not quit, or did not quit yet. The timer
     // uses the default run loop mode, so it pauses while an alert is open.
+    quitDeadline = Date() + refusalGracePeriod
     checkIfAppStaysOpen()
     guard self.relaunch != nil else { return }
     quitTimer?.invalidate()
@@ -154,12 +152,8 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
 
   private static func checkIfAppStaysOpen() {
     if isWaitingForDart {
-      askedDart = true
       isQuitting = true
-      return
-    }
-    if askedDart {
-      cancelRestart("onExitRequested returned AppExitResponse.cancel")
+      quitDeadline = Date() + refusalGracePeriod
       return
     }
     if NSApp?.windows.contains(where: { $0.attachedSheet != nil }) ?? false {
@@ -167,10 +161,10 @@ public class RestartAppPlugin: NSObject, FlutterPlugin {
       quitDeadline = Date() + refusalGracePeriod
       return
     }
-    // The app delegate refused. Another request may ask it again.
+    // Dart or the app delegate refused. Another request may ask again.
     isQuitting = false
     if Date() >= quitDeadline {
-      cancelRestart("the app delegate did not allow the app to quit")
+      cancelRestart("the app did not quit")
     }
   }
 

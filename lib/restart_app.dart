@@ -201,7 +201,8 @@ class Restart {
   /// response is sent. A deferred failure is logged natively and cannot change
   /// the result already returned to Dart. On macOS, the app can still decline to
   /// quit, for example in `AppLifecycleListener.onExitRequested`. It then stays
-  /// open, and another request is allowed.
+  /// open, and another request is allowed. If it closes within 10 seconds of the
+  /// refusal, it opens again.
   static Future<RestartResult> restartApp({
     RestartMode mode = RestartMode.platformDefault,
     String? webOrigin,

@@ -95,14 +95,15 @@ The new copy starts without the original command-line arguments.
 
 ### Declined quits
 
-The app can delay or decline to quit. The restart waits for the answer:
+The app can delay or decline to quit, in `AppLifecycleListener.onExitRequested` or in your own app delegate. The restart waits for the answer, however long it takes. To ask the user first, await their answer inside `onExitRequested`.
 
-- **`AppLifecycleListener.onExitRequested`:** the restart is cancelled when it returns `AppExitResponse.cancel`. Await the user's answer inside the callback. If you return `cancel` and close the app later, the app does not open again.
-- **Your own app delegate:** `.terminateLater` holds the restart until you reply. After `.terminateCancel`, the restart stays pending for 10 seconds, in case your delegate finishes some work and then quits. If the app quits in that time, it opens again.
+After a refusal, the app stays open, and you can request a restart again right away. The refused restart stays pending for 10 seconds, in case the app finishes some work and then closes itself. If the app closes in that time, it opens again, also when the user quits it. After 10 seconds, the restart is cancelled, and a later quit does not reopen the app.
 
-After a cancelled restart, the app stays open and you can request another one. A later quit does not reopen it. The result was already successful in these cases, because Dart receives it before the app quits.
+If your app delegate overrides `applicationShouldTerminate`, refuse before you call `super`. When it refuses after `onExitRequested` has agreed, the restart stays pending until the app quits.
 
-Logging out or shutting down also cancels a pending restart.
+The result was already successful in these cases, because Dart receives it before the app quits.
+
+Logging out or shutting down cancels a pending restart at once.
 
 ### App Sandbox
 

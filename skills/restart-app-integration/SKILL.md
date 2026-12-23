@@ -90,8 +90,10 @@ add-to-app host with a native launcher screen restarts on that screen, not in
 Flutter.
 
 On macOS, `AppLifecycleListener.onExitRequested` or the app delegate can delay or
-decline the quit. Returning `AppExitResponse.cancel` cancels the restart, so await
-the user's answer inside the callback. Apps that allow only one running copy
+decline the quit. To ask the user first, await their answer inside
+`onExitRequested`. After a refusal, the app stays open and another request is
+allowed right away. If the app closes within 10 seconds of the refusal, it opens
+again. After that, a quit does not reopen it. Apps that allow only one running copy
 restart normally on macOS and Windows.
 Windows MSIX/Store packaging can restrict standard process launching. Check
 restart behavior in the app's actual distribution format.
