@@ -1,3 +1,16 @@
+## 1.11.0
+
+* macOS: a restart now asks the app to quit first, and opens it again after the old copy is gone. Before, the new copy opened first. It could miss data that the old copy saved while quitting, and a cancelled quit left two copies open.
+* macOS: apps that allow only one running copy now restart. Before, they returned `RESTART_FAILED`.
+* macOS: if `AppLifecycleListener.onExitRequested` returns `AppExitResponse.cancel`, the restart is cancelled and you can request it again. Await the user's answer inside the callback. If the app returns `cancel` and closes later, it no longer opens again.
+* macOS: an app delegate that returns `.terminateLater` and replies from the main queue no longer freezes the app.
+* Windows: the restarted app now opens in front. Before, it often opened behind other windows.
+* Android: `Restart.restartCapability()` now also explains a kept Flutter engine in `reason` when the app uses `FlutterFragmentActivity` or `FlutterFragment`. The default restart logs a warning in these apps.
+* iOS: added `viewControllerFactory` to `configureEngineRestart` and `setEngineFactory`, for apps that show their own `FlutterViewController` subclass. Before, a restart replaced it with a plain `FlutterViewController`.
+* iOS: the restart notification now disappears when the user opens the app another way.
+* Documented how to keep your own native channels after an iOS restart, what each platform does with launch arguments and links, and restarts in add-to-app, embedded web, and code push apps.
+* The example now runs on macOS, Linux, and Windows.
+
 ## 1.10.3
 
 * Windows: apps that allow only one running copy now restart. Before, the new copy started while the old one was still closing, so both quit.

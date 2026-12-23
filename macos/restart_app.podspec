@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'restart_app'
-  s.version          = '1.10.3'
+  s.version          = '1.11.0'
   s.summary          = 'Restart Flutter apps from Dart.'
   s.description      = <<-DESC
 Restart a Flutter macOS app by asking it to quit and opening it again after it has closed.
