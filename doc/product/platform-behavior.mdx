@@ -91,7 +91,7 @@ The new copy sees everything that the old one saved while quitting. Apps that al
 
 An app that was moved or deleted while running returns `RESTART_FAILED` and stays open. If the app on disk can no longer start, for example after a failed update, it closes and does not open again.
 
-The new copy starts without the original command-line arguments.
+The new copy starts without the original command-line arguments. It keeps the app's environment variables, except in the App Sandbox, where macOS does not pass them on.
 
 ### Declined quits
 

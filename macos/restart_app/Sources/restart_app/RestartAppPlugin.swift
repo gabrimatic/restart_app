@@ -211,7 +211,7 @@ private struct RelaunchError: LocalizedError {
 /// not saved yet, and an app that allows one running copy would close it.
 /// A shell waits for the end of its input, which comes when this process ends
 /// for any reason, including a crash while quitting. It runs in the app's
-/// sandbox and keeps nothing else from the app.
+/// sandbox, and `open` passes the app's environment on to the new copy.
 private final class Relaunch {
   // $0 is the app and $1 is this process. A line of input cancels the relaunch.
   // While macOS still lists the old copy of an app that prohibits multiple
@@ -245,8 +245,6 @@ private final class Relaunch {
       "-c", Relaunch.script, bundle.bundlePath,
       String(ProcessInfo.processInfo.processIdentifier),
     ]
-    // `open` passes its environment on. Start the app with the default one.
-    shell.environment = [:]
     shell.standardInput = input
     shell.standardOutput = FileHandle.nullDevice
     shell.standardError = FileHandle.nullDevice
