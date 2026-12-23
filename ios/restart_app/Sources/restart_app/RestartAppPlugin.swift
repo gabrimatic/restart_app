@@ -100,6 +100,7 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
   public typealias WindowProvider = () -> UIWindow?
   public typealias RestartHook = () -> Void
   public typealias AfterRestartHook = (FlutterEngine) -> Void
+  public typealias ViewControllerFactory = (FlutterEngine) -> FlutterViewController
   public typealias ViewControllerInstaller = (UIWindow, FlutterViewController) -> Void
 
   struct EngineRestartConfiguration {
@@ -107,6 +108,7 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     var windowProvider: WindowProvider?
     var beforeRestart: RestartHook?
     var afterRestart: AfterRestartHook?
+    var viewControllerFactory: ViewControllerFactory?
     var viewControllerInstaller: ViewControllerInstaller = { window, viewController in
       window.rootViewController = viewController
       window.makeKeyAndVisible()
@@ -167,21 +169,36 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     afterRestart: AfterRestartHook? = nil,
     viewControllerInstaller: ViewControllerInstaller? = nil
   ) {
-    setEngineFactory(
-      {
-        restartCounter += 1
-        let engine = FlutterEngine(name: "restart_app_engine_\(restartCounter)")
-
-        guard engine.run() else {
-          throw IOSRestartError.engineRunFailed
-        }
-
-        registerPlugins(engine)
-        return engine
-      },
+    configure(
+      factory: defaultEngineFactory(registerPlugins),
       windowProvider: windowProvider,
       beforeRestart: beforeRestart,
       afterRestart: afterRestart,
+      viewControllerFactory: nil,
+      viewControllerInstaller: viewControllerInstaller
+    )
+  }
+
+  /// Configures engine restart for a host with its own `FlutterViewController`
+  /// subclass.
+  ///
+  /// `viewControllerFactory` receives the new engine and returns the view
+  /// controller that shows it. Without it, a restart shows a plain
+  /// `FlutterViewController`.
+  public static func configureEngineRestart(
+    registerPlugins: @escaping RegisterPlugins,
+    viewControllerFactory: @escaping ViewControllerFactory,
+    windowProvider: WindowProvider? = nil,
+    beforeRestart: RestartHook? = nil,
+    afterRestart: AfterRestartHook? = nil,
+    viewControllerInstaller: ViewControllerInstaller? = nil
+  ) {
+    configure(
+      factory: defaultEngineFactory(registerPlugins),
+      windowProvider: windowProvider,
+      beforeRestart: beforeRestart,
+      afterRestart: afterRestart,
+      viewControllerFactory: viewControllerFactory,
       viewControllerInstaller: viewControllerInstaller
     )
   }
@@ -194,17 +211,74 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     afterRestart: AfterRestartHook? = nil,
     viewControllerInstaller: ViewControllerInstaller? = nil
   ) {
+    configure(
+      factory: factory,
+      windowProvider: windowProvider,
+      beforeRestart: beforeRestart,
+      afterRestart: afterRestart,
+      viewControllerFactory: nil,
+      viewControllerInstaller: viewControllerInstaller
+    )
+  }
+
+  /// Configures advanced engine restart for a host with its own
+  /// `FlutterViewController` subclass.
+  public static func setEngineFactory(
+    _ factory: @escaping EngineFactory,
+    viewControllerFactory: @escaping ViewControllerFactory,
+    windowProvider: WindowProvider? = nil,
+    beforeRestart: RestartHook? = nil,
+    afterRestart: AfterRestartHook? = nil,
+    viewControllerInstaller: ViewControllerInstaller? = nil
+  ) {
+    configure(
+      factory: factory,
+      windowProvider: windowProvider,
+      beforeRestart: beforeRestart,
+      afterRestart: afterRestart,
+      viewControllerFactory: viewControllerFactory,
+      viewControllerInstaller: viewControllerInstaller
+    )
+  }
+
+  // The public functions have separate overloads for viewControllerFactory. As
+  // an optional parameter, it would capture trailing closures in existing apps.
+  private static func configure(
+    factory: @escaping EngineFactory,
+    windowProvider: WindowProvider?,
+    beforeRestart: RestartHook?,
+    afterRestart: AfterRestartHook?,
+    viewControllerFactory: ViewControllerFactory?,
+    viewControllerInstaller: ViewControllerInstaller?
+  ) {
     var configuration = EngineRestartConfiguration(
       factory: factory,
       windowProvider: windowProvider,
       beforeRestart: beforeRestart,
-      afterRestart: afterRestart
+      afterRestart: afterRestart,
+      viewControllerFactory: viewControllerFactory
     )
     if let viewControllerInstaller = viewControllerInstaller {
       configuration.viewControllerInstaller = viewControllerInstaller
       configuration.usesCustomViewControllerInstaller = true
     }
     engineRestartConfiguration = configuration
+  }
+
+  private static func defaultEngineFactory(
+    _ registerPlugins: @escaping RegisterPlugins
+  ) -> EngineFactory {
+    return {
+      restartCounter += 1
+      let engine = FlutterEngine(name: "restart_app_engine_\(restartCounter)")
+
+      guard engine.run() else {
+        throw IOSRestartError.engineRunFailed
+      }
+
+      registerPlugins(engine)
+      return engine
+    }
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -343,11 +417,17 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
     do {
       engineRestartConfiguration.beforeRestart?()
       let newEngine = try factory()
-      let newFlutterViewController = FlutterViewController(
-        engine: newEngine,
-        nibName: nil,
-        bundle: nil
-      )
+      let newFlutterViewController =
+        engineRestartConfiguration.viewControllerFactory?(newEngine)
+        ?? FlutterViewController(engine: newEngine, nibName: nil, bundle: nil)
+      if engineRestartConfiguration.viewControllerFactory == nil,
+        let oldViewController = oldRootViewController as? FlutterViewController,
+        !oldViewController.isMember(of: FlutterViewController.self)
+      {
+        NSLog(
+          "[restart_app] A plain FlutterViewController replaces \(type(of: oldViewController)). "
+            + "Pass viewControllerFactory to keep your own class.")
+      }
 
       oldRootViewController?.dismiss(animated: false)
       retainedEngine = newEngine
