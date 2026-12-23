@@ -30,7 +30,7 @@ you use custom plugin wiring, add that link in `linux/CMakeLists.txt` after
 target_link_libraries(${BINARY_NAME} PRIVATE restart_app_plugin)
 ```
 
-This setup is optional for apps that do not use command-line arguments.
+This setup is optional for apps that do not use command-line arguments. With it, an app that was opened with a file or a link receives it again after each restart.
 
 ## Failed restarts
 

@@ -21,7 +21,7 @@ import 'package:restart_app/restart_app.dart';
 await Restart.restartApp();
 ```
 
-**iOS:** follow the [AppDelegate setup](/product/ios-engine-restart/) before calling this method. It registers your plugins with the replacement Flutter engine.
+**iOS:** follow the [AppDelegate setup](/product/ios-engine-restart/) before calling this method. It registers your plugins and your own native channels with the replacement Flutter engine.
 
 The default call chooses the restart behavior for the platform. On web, it reloads the whole Flutter app at the same browser URL. See [platform behavior](/product/platform-behavior/) for all six platforms.
 
@@ -54,7 +54,10 @@ For a different behavior, such as an Android process restart or a web restart at
 | Dart | 3.4 |
 | Android | API 21, Java 17, Android Gradle Plugin 8.1.4, Kotlin 2.0.21 |
 | iOS | 12.0 |
+| Web | Any browser that your Flutter version supports |
 | macOS | 10.15 |
+| Linux | Any distribution that your Flutter version supports |
+| Windows | Any version that your Flutter version supports |
 
 Your Flutter SDK and other dependencies may require newer OS versions. For example, Flutter 3.47 requires Android 24, iOS 15, and macOS 12. Older deployment targets need a Flutter SDK that still supports them. See Flutter's [supported platforms](https://docs.flutter.dev/reference/supported-platforms).
 

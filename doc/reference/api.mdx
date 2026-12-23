@@ -36,7 +36,7 @@ On web, only `RestartMode.platformDefault` is supported. `webOrigin` determines 
 
 Relative URLs resolve against `document.baseURI`, including an HTML `<base href>` element. URLs match the same document when they are equal after removing their fragments. The default reload does not change the URL to your app's initial route.
 
-An app embedded in an iframe reloads its own frame. `javascript:` URLs are rejected with `RESTART_FAILED`.
+A restart reloads the whole browser page, including a host page around your Flutter app. An app embedded in an iframe reloads its own frame. `javascript:` URLs are rejected with `RESTART_FAILED`.
 
 ## Restart.restartCapability
 
@@ -68,7 +68,7 @@ Web supports the default reload even though its process, engine, and notificatio
 | `code` | An error identifier when the request fails, otherwise `null`. |
 | `message` | An error description when available, otherwise `null`. |
 
-Native platforms may perform the restart after sending a successful result. A failure during that later work is written to native logs and cannot change the result already returned to Dart.
+Native platforms may perform the restart after sending a successful result. A failure during that later work is written to native logs and cannot change the result already returned to Dart. On macOS, the app can also [decline to quit](/product/platform-behavior/#declined-quits) after a successful result.
 
 ## RestartCapability
 
@@ -87,7 +87,7 @@ Platform errors are returned as `RestartResult` values with `success: false`. Re
 
 | Code | Meaning |
 | --- | --- |
-| `RESTART_FAILED` | The platform could not start the restart. `message` has the cause, such as a pinned Android app, a missing executable, or an app that allows only one running copy on macOS. The current app keeps running. |
+| `RESTART_FAILED` | The platform could not start the restart. `message` has the cause, such as a pinned Android app or a missing executable. The current app keeps running. |
 | `NOT_INITIALIZED` | Flutter cannot send platform messages from here yet. Call `WidgetsFlutterBinding.ensureInitialized()` first, and call from the main isolate. |
 | `MISSING_PLUGIN` | The native plugin is not registered. Rebuild the app after adding the package. |
 | `UNKNOWN_RESULT` | The native plugin returned an unrecognized response. |
@@ -100,7 +100,7 @@ Platform errors are returned as `RestartResult` values with `success: false`. Re
 | `NOTIFICATION_DENIED` | The user has not allowed notifications, so the iOS notification fallback cannot run. |
 | `AUTHORIZATION_ERROR` | iOS could not ask for notification permission. |
 | `NOTIFICATION_FAILED` | iOS could not schedule the restart notification. |
-| `RESTART_ALREADY_IN_PROGRESS` | Android or a desktop platform is already handling an earlier restart request. On macOS, this also lasts while two copies stay open after the user cancels quitting. |
+| `RESTART_ALREADY_IN_PROGRESS` | Android or a desktop platform is already handling an earlier restart request. On macOS, this lasts until the app has answered whether it quits. |
 | `IOS_RESTART_ALREADY_IN_PROGRESS` | iOS is already handling an engine restart or notification fallback. |
 
 Send one restart request per user action. Disable repeated taps as soon as the action starts. If the request fails, show the failure and let the user try again after addressing its cause.

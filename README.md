@@ -46,7 +46,18 @@ RestartAppPlugin.configureEngineRestart { engine in
 
 Keep your existing AppDelegate code, including its plugin registration, then rebuild the iOS app.
 
-The [iOS guide](https://gabrimatic.github.io/restart_app/product/ios-engine-restart/) includes complete examples for UIScene and older AppDelegate projects, plus custom setup options.
+If your app creates its own native channels, create them again in the same callback. Otherwise Dart gets a `MissingPluginException` after the first restart:
+
+```swift
+RestartAppPlugin.configureEngineRestart { engine in
+  GeneratedPluginRegistrant.register(with: engine)
+  self.registerChannels(engine.binaryMessenger)
+}
+```
+
+Here, `registerChannels` is your own method that creates the channels. Call it for the first engine too.
+
+The [iOS guide](https://gabrimatic.github.io/restart_app/product/ios-engine-restart/) includes complete examples for UIScene and older AppDelegate projects, plus options for custom windows and view controllers.
 
 ## Web setup
 
@@ -69,11 +80,13 @@ For an app hosted in a subdirectory, use its base path, such as `/my-app/`. Hash
 | Android | Relaunches the app's main activity. Use `RestartMode.process` to also restart the native process. Android TV and Fire TV are supported. |
 | iOS | Starts the Dart app again with a new Flutter engine. The native iOS process stays running. |
 | Web | Reloads the whole app at the same browser URL. Supports JavaScript and WebAssembly builds. |
-| macOS | Opens a new app instance, then asks the existing instance to quit. |
+| macOS | Asks the app to quit, then opens it again after it has closed. The app can decline to quit. |
 | Linux | Runs the app executable again, replacing the running program while keeping the same process ID. |
 | Windows | Opens a new app process with the original command line, then ends the existing process. |
 
 Restarting does not erase saved preferences, files, or databases.
+
+On desktop, and with `RestartMode.process` on Android, a restart also ends your `flutter run` session. This is expected. The app keeps running without it.
 
 ## Error handling
 
@@ -97,7 +110,10 @@ A successful result means the platform accepted the restart request. Code after 
 | Flutter | 3.22 |
 | Android | API 21, Java 17, Android Gradle Plugin 8.1.4, Kotlin 2.0.21 |
 | iOS | 12.0 |
+| Web | Any browser that your Flutter version supports |
 | macOS | 10.15 |
+| Linux | Any distribution that your Flutter version supports |
+| Windows | Any version that your Flutter version supports |
 
 These are the package's minimum requirements. Your Flutter SDK and other dependencies may require newer operating systems or build tools.
 
@@ -117,7 +133,7 @@ Select the skills when prompted. Your coding agent can then use the instructions
 
 - [Requirements](https://gabrimatic.github.io/restart_app/quickstart/#requirements): SDK, operating system, and build tool compatibility.
 - [Configuration](https://gabrimatic.github.io/restart_app/reference/configuration/): restart modes, web destinations, and saved data.
-- [Platform behavior](https://gabrimatic.github.io/restart_app/product/platform-behavior/): available modes and platform limitations.
+- [Platform behavior](https://gabrimatic.github.io/restart_app/product/platform-behavior/): available modes, launch arguments, and platform limitations.
 - [Background isolates](https://gabrimatic.github.io/restart_app/product/background-isolates/): send a restart request from a worker to the main isolate.
 - [Linux arguments](https://gabrimatic.github.io/restart_app/reference/linux/): preserve command-line arguments when restarting.
 - [Agent skills](https://gabrimatic.github.io/restart_app/agent-skills/): installation options and updates.

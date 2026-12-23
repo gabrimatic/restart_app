@@ -79,6 +79,47 @@ This layout is for the older app lifecycle. Apps built with the iOS 27 SDK must 
 
 Rebuild the iOS app after changing Swift code. Hot reload does not apply these changes.
 
+### Your own native channels
+
+A channel belongs to one engine. If your app creates its own method channels, event channels, Pigeon APIs, or platform view factories, create them again for each new engine. Otherwise Dart gets a `MissingPluginException` after the first restart.
+
+Move that code to one method, and call it for the first engine and in the restart callback. In a classic AppDelegate app, call it where you create your channels today. In a UIScene app:
+
+```swift
+override func application(
+  _ application: UIApplication,
+  didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+) -> Bool {
+  RestartAppPlugin.configureEngineRestart { engine in
+    GeneratedPluginRegistrant.register(with: engine)
+    self.registerChannels(engine.binaryMessenger)
+  }
+
+  return super.application(
+    application,
+    didFinishLaunchingWithOptions: launchOptions
+  )
+}
+
+func didInitializeImplicitFlutterEngine(
+  _ engineBridge: FlutterImplicitEngineBridge
+) {
+  GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  registerChannels(engineBridge.applicationRegistrar.messenger())
+}
+
+private func registerChannels(_ messenger: FlutterBinaryMessenger) {
+  let channel = FlutterMethodChannel(
+    name: "com.example.app/settings",
+    binaryMessenger: messenger
+  )
+  channel.setMethodCallHandler { call, result in
+    // Handle your calls here.
+    result(FlutterMethodNotImplemented)
+  }
+}
+```
+
 ## Restart from Dart
 
 After setup, the default call uses engine restart on iOS. Call it from an async UI action while the app is active. If you have unsaved data, save it and await the write before this call:
@@ -103,11 +144,24 @@ For a standard Flutter app, the plugin restarts the window that shows the engine
 
 If your host owns several windows, pass a `windowProvider` to `configureEngineRestart` to select the intended window. Returning `nil` rejects the request with `IOS_NO_ACTIVE_WINDOW` instead of selecting another window.
 
+If your window shows your own `FlutterViewController` subclass, pass a `viewControllerFactory`. Without it, a restart shows a plain `FlutterViewController`, and your subclass is lost:
+
+```swift
+RestartAppPlugin.configureEngineRestart(
+  registerPlugins: { engine in
+    GeneratedPluginRegistrant.register(with: engine)
+  },
+  viewControllerFactory: { engine in
+    MainViewController(engine: engine, nibName: nil, bundle: nil)
+  }
+)
+```
+
 If Flutter is embedded inside a native container, also provide a `viewControllerInstaller` that installs the replacement controller in that container. Without an installer, the plugin rejects a non-Flutter root controller with `IOS_UNSAFE_ROOT_REPLACEMENT`.
 
-For a custom Dart entrypoint, initial route, or engine configuration, use `RestartAppPlugin.setEngineFactory`. Return a new, running engine with its plugins registered. Do not return the old engine or an engine that failed to start.
+For a custom Dart entrypoint, initial route, or engine configuration, use `RestartAppPlugin.setEngineFactory`. Return a new, running engine with its plugins and your own channels registered. Do not return the old engine or an engine that failed to start.
 
-Use `beforeRestart` to release host-owned resources before the new engine is created. Use `afterRestart` to connect custom channels to the new engine after its controller is installed, before the plugin destroys the old engine's context.
+Use `beforeRestart` to release host-owned resources before the new engine is created. Use `afterRestart` for work that needs the new engine on screen. It runs after the new controller is installed, before the plugin destroys the old engine's context.
 
 ## Notification fallback
 
@@ -130,5 +184,7 @@ if (!result.success) {
 ```
 
 The plugin asks for notification permission if the user has not decided yet. If permission is denied or the notification cannot be scheduled, the result reports failure and the app stays open. Explain that the app will close and require a tap before offering this action.
+
+The notification disappears when the user opens the app another way.
 
 Local notifications do not require the Push Notifications capability.

@@ -45,4 +45,6 @@ await Restart.restartApp(mode: RestartMode.process);
 
 The default Android behavior only relaunches the activity. It does not terminate the process unless `forceKill` is `true`.
 
+Use the process mode to apply a downloaded [code push](/product/platform-behavior/#code-push) patch, or when your app [keeps its Flutter engine](/product/platform-behavior/#kept-flutter-engines).
+
 For notification permission, exit behavior, and user interaction on iOS, see [notification fallback](/product/ios-engine-restart/#notification-fallback).

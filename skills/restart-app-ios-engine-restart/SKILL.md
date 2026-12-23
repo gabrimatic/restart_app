@@ -24,6 +24,23 @@ Read the [AppDelegate examples](references/host-setup.md) for the matching lifec
   engine creation, startup, and plugin registration. The package example uses
   the standard UIScene setup; custom hosts must preserve their own ownership.
 
+Search the host for native channels that it creates itself: method and event
+channels, Pigeon APIs, and platform view factories. Each belongs to one engine.
+Create them again inside the restart callback, or Dart gets a
+`MissingPluginException` after the first restart. Use one method for the first
+engine and for replacement engines:
+
+```swift
+RestartAppPlugin.configureEngineRestart { engine in
+  GeneratedPluginRegistrant.register(with: engine)
+  self.registerChannels(engine.binaryMessenger)
+}
+```
+
+If the window shows a `FlutterViewController` subclass, pass
+`viewControllerFactory`. Without it, a restart shows a plain
+`FlutterViewController`.
+
 `RestartAppPlugin.configureEngineRestart` is a Swift API, not a Dart method.
 Rebuild the iOS app after editing AppDelegate; hot reload does not apply native changes. Xcode 27 requires UIScene
 lifecycle adoption. Updating only the restart callback does not migrate the host.
@@ -75,6 +92,7 @@ this mode. The plugin uses local notifications and needs no push entitlement.
 
 Check capability after the host is configured, then test default and explicit
 engine restart in the foreground. Confirm a fresh Dart boot, saved
-data, working plugin calls/platform views, and a second successful restart.
+data, working plugin calls, host channels and platform views, and a second
+successful restart.
 Inspect native logs if success is returned but the old UI remains. Verify native
 state assumptions and code-push behavior in a real release build.

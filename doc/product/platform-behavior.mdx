@@ -14,6 +14,27 @@ Call `Restart.restartApp()` to use the default behavior for the platform. Set `m
 
 An unsupported mode returns a failed `RestartResult`. Use [`Restart.restartCapability()`](/reference/api/#restart-restartcapability) to check support at runtime.
 
+## Launch arguments and links
+
+A restart does not repeat what opened your app the first time, except on Windows and on Linux with registered arguments:
+
+| Platform | After a restart |
+| --- | --- |
+| Android | Starts from the launcher entry, without the link, intent, or extras that opened the app. |
+| iOS | Starts at the default route. A link that opened the app is not delivered again. |
+| Web | Keeps the current URL, or opens `webOrigin`. |
+| macOS | Starts without the original arguments. |
+| Linux | Starts without the original arguments, unless your runner [registers them](/reference/linux/). |
+| Windows | Starts with the original command line. |
+
+When the arguments are kept, an app that was opened with a file or a sign-in link receives it a second time. Ignore a link that your app has already handled.
+
+If the app must return to a certain screen, save that destination before the restart and read it at startup.
+
+## During development
+
+A restart that ends the process also ends your `flutter run` session with `Lost connection to device`. This happens on macOS, Linux, and Windows, and with `RestartMode.process` on Android. It is expected. The restarted app keeps running without the debugger.
+
 ## Android
 
 The default restart relaunches the app's main activity and starts Flutter again. It can keep the existing Android process. Android TV and Fire TV are supported through their TV launcher entry.
@@ -32,7 +53,15 @@ Android does not relaunch an app that is pinned to the screen. The restart retur
 
 Some host apps keep their Flutter engine when the activity closes. Add-to-app hosts with a cached engine do this, and so does the `audio_service` package. The default restart then relaunches the activity, but the same Dart code keeps running.
 
-Use `RestartMode.process` to start Dart again in these apps. When the activity is a `FlutterActivity`, the `reason` field of [`Restart.restartCapability()`](/reference/api/#restart-restartcapability) tells you that the engine is kept.
+Use `RestartMode.process` to start Dart again in these apps. The `reason` field of [`Restart.restartCapability()`](/reference/api/#restart-restartcapability) tells you when the engine is kept, and a default restart logs a warning. Both work for a `FlutterActivity`, a `FlutterFragmentActivity`, and a `FlutterFragment` in your own activity.
+
+### Native launcher screens
+
+A restart opens the app's launcher activity. In an add-to-app project with a native launcher screen, the user lands on that screen instead of in Flutter, and the link that opened the app is gone. Save the destination before the restart and open it from your launcher activity.
+
+### Code push
+
+A code push patch loads when the app's process starts. Use `RestartMode.process` to apply a downloaded patch. The default restart usually stays in the same process, where the old code keeps running.
 
 ## iOS
 
@@ -44,7 +73,9 @@ iOS has no public API for an automatic full process restart. The optional `Resta
 
 ## Web
 
-A restart reloads the whole Flutter web app. By default, the URL is unchanged, including its path, query, and hash. An app opened at `/settings` restarts with that URL; your router determines which screen appears.
+A restart reloads the browser page and starts the Flutter app again. By default, the URL is unchanged, including its path, query, and hash. An app opened at `/settings` restarts with that URL; your router determines which screen appears.
+
+If your Flutter app is embedded in a host page, the rest of that page reloads too. An app in an iframe reloads only its own frame.
 
 Pass `webOrigin` to choose a different URL or hash route. Despite the parameter name, it accepts destinations such as `/my-app/` and `#/home`, as well as full URLs. It also reloads the app when the destination differs only by its hash. See [web destinations](/reference/api/#web-destinations) for URL resolution and browser history.
 
@@ -54,15 +85,28 @@ The web implementation supports both JavaScript and WebAssembly builds. With pat
 
 ## macOS
 
-A restart opens a new instance through `NSWorkspace`, then asks the existing instance to quit. Both supported modes resolve to `process`.
+A restart asks the app to quit, as its Quit menu item does. A new copy opens after the old process has ended. Both supported modes resolve to `process`.
 
-A launch failure returns `RESTART_FAILED` and leaves the app open. This includes an app that was moved or deleted while running.
+The new copy sees everything that the old one saved while quitting. Apps that allow only one running copy can restart too.
 
-The new instance opens before the old one quits, so an app that allows only one running copy cannot restart this way. If macOS opens no second copy, or the new copy quits right away, the result is `RESTART_FAILED` and the current app stays open.
+An app that was moved or deleted while running returns `RESTART_FAILED` and stays open. If the app on disk can no longer start, for example after a failed update, it closes and does not open again.
 
-The app can cancel or postpone quitting, for example with `AppLifecycleListener.onExitRequested` or an unsaved-changes prompt. Both copies then stay open. You can restart again after the extra copy is closed.
+The new copy starts without the original command-line arguments.
 
-The new instance starts without the original command-line arguments.
+### Declined quits
+
+The app can delay or decline to quit. The restart waits for the answer:
+
+- **`AppLifecycleListener.onExitRequested`:** the restart is cancelled when it returns `AppExitResponse.cancel`. Await the user's answer inside the callback. If you return `cancel` and close the app later, the app does not open again.
+- **Your own app delegate:** `.terminateLater` holds the restart until you reply. After `.terminateCancel`, the restart stays pending for 10 seconds, in case your delegate finishes some work and then quits. If the app quits in that time, it opens again.
+
+After a cancelled restart, the app stays open and you can request another one. A later quit does not reopen it. The result was already successful in these cases, because Dart receives it before the app quits.
+
+Logging out or shutting down also cancels a pending restart.
+
+### App Sandbox
+
+A restart works in the App Sandbox and needs no entitlement. The plugin starts a small `/bin/sh` process that waits until the app is gone, opens it, and ends.
 
 ## Linux
 

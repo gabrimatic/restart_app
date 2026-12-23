@@ -54,6 +54,8 @@ Pass the app's existing error UI as `showError`, such as its snack bar or dialog
   `NOT_INITIALIZED` means the call came before
   `WidgetsFlutterBinding.ensureInitialized()` or from a background isolate.
   `RESTART_FAILED` leaves the current app open, with the cause in `message`.
+- On macOS, the app can still decline to quit after a successful result. Then it
+  stays open, and another request is allowed.
 - Disable repeated restart actions once a request starts. Keep them disabled
   after acceptance; allow another attempt if the request fails. Check
   `context.mounted` before updating UI after an await. Do not retry in a loop.
@@ -68,9 +70,9 @@ Pass the app's existing error UI as `showError`, such as its snack bar or dialog
 | Platform | Modes | Behavior |
 | --- | --- | --- |
 | Android | `platformDefault`, `process` | Default relaunches the main activity. `process` or `forceKill: true` also ends the old process. Requires an attached activity and launch intent; Android TV and Fire TV launcher entries are supported. |
-| iOS | `platformDefault`, `flutterEngine`, `notificationFallback` | Default and engine modes require AppDelegate configuration. Use the bundled `restart-app-ios-engine-restart` skill. Automatic full process restart is unavailable. |
-| Web | `platformDefault` | Reloads the whole Flutter web app at the same browser URL by default. `webOrigin` selects a different destination. |
-| macOS | `platformDefault`, `process` | Opens a new instance through `NSWorkspace`, then asks the old instance to quit. Both modes resolve to `process`. |
+| iOS | `platformDefault`, `flutterEngine`, `notificationFallback` | Default and engine modes require AppDelegate configuration, which also creates the host's own native channels again. Use the bundled `restart-app-ios-engine-restart` skill. Automatic full process restart is unavailable. |
+| Web | `platformDefault` | Reloads the whole browser page at the same URL by default, including a host page around an embedded Flutter app. `webOrigin` selects a different destination. |
+| macOS | `platformDefault`, `process` | Asks the app to quit, then opens a new instance after the old process has ended. Both modes resolve to `process`. |
 | Linux | `platformDefault`, `process` | Replaces the running program through `execv` while keeping its process ID. Both modes resolve to `process`. |
 | Windows | `platformDefault`, `process` | Opens a new process through `CreateProcessW` and ends the old process. Preserves the command line. Both modes resolve to `process`. |
 
@@ -81,14 +83,29 @@ iOS engine setup is missing.
 
 On Android, a host that keeps its Flutter engine, such as an add-to-app host
 with a cached engine or an app that uses `audio_service`, needs
-`RestartMode.process` to start Dart again. An app pinned to the screen cannot be
-relaunched and returns `RESTART_FAILED`.
+`RestartMode.process` to start Dart again. `Restart.restartCapability()` explains
+this in `reason`. Use the same mode to apply a downloaded code push patch. An app
+pinned to the screen cannot be relaunched and returns `RESTART_FAILED`. An
+add-to-app host with a native launcher screen restarts on that screen, not in
+Flutter.
 
-On macOS, a termination delegate can prevent the old instance from quitting.
-An app that allows only one running copy returns `RESTART_FAILED` there, but
-restarts normally on Windows.
+On macOS, `AppLifecycleListener.onExitRequested` or the app delegate can delay or
+decline the quit. Returning `AppExitResponse.cancel` cancels the restart, so await
+the user's answer inside the callback. Apps that allow only one running copy
+restart normally on macOS and Windows.
 Windows MSIX/Store packaging can restrict standard process launching. Check
 restart behavior in the app's actual distribution format.
+
+A restart that ends the process also ends the `flutter run` session. This is
+expected on desktop and with `RestartMode.process` on Android.
+
+## Launch arguments and links
+
+Android, iOS, and macOS do not repeat the link, intent, or arguments that opened
+the app. Windows keeps the original command line, and Linux keeps it when the
+runner registers it. An app opened with a file or a sign-in link then receives it
+twice, so ignore a link that is already handled. To return to a screen after a
+restart, save the destination first and read it at startup.
 
 ## Web destinations
 

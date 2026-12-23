@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version          = '1.10.3'
   s.summary          = 'Restart Flutter apps from Dart.'
   s.description      = <<-DESC
-Restart a Flutter macOS app by launching a new instance and requesting termination of the existing one.
+Restart a Flutter macOS app by asking it to quit and opening it again after it has closed.
                        DESC
   s.homepage         = 'https://github.com/gabrimatic/restart_app'
   s.license          = { :file => '../LICENSE' }
