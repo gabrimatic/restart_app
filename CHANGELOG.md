@@ -4,6 +4,7 @@
 * macOS: apps that allow only one running copy now restart. Before, they returned `RESTART_FAILED`.
 * macOS: the app can still decline to quit, for example in `AppLifecycleListener.onExitRequested`. It then stays open, and you can request a restart again right away. If the app closes within 10 seconds, it opens again. After that, a quit does not reopen it.
 * macOS: an app delegate that returns `.terminateLater` and replies from the main queue no longer freezes the app.
+* macOS: an app on disk that can no longer start, for example after a failed update, now closes and does not come back. Before, the request returned `RESTART_FAILED`.
 * Windows: the restarted app now opens in front. Before, it often opened behind other windows.
 * Android: `Restart.restartCapability()` now also explains a kept Flutter engine in `reason` when the app uses `FlutterFragmentActivity` or `FlutterFragment`. The default restart logs a warning in these apps.
 * iOS: added `viewControllerFactory` to `configureEngineRestart` and `setEngineFactory`, for apps that show their own `FlutterViewController` subclass. Before, a restart replaced it with a plain `FlutterViewController`.
