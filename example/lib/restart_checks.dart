@@ -75,9 +75,16 @@ class RestartCheckResult {
 }
 
 class RestartChecksPanel extends StatefulWidget {
-  const RestartChecksPanel({super.key, this.runChecksOnStart = true});
+  const RestartChecksPanel({
+    super.key,
+    this.runChecksOnStart = true,
+    this.onLaunchCount,
+  });
 
   final bool runChecksOnStart;
+
+  /// Called with the saved number of app starts.
+  final ValueChanged<int>? onLaunchCount;
 
   @override
   State<RestartChecksPanel> createState() => _RestartChecksPanelState();
@@ -146,6 +153,7 @@ class _RestartChecksPanelState extends State<RestartChecksPanel> {
         _launchCount = launchCount;
         _restartAttempts = restartAttempts;
       });
+      widget.onLaunchCount?.call(launchCount);
 
       return 'launch=$launchCount, restartAttempts=$restartAttempts';
     });
@@ -228,7 +236,8 @@ class _RestartChecksPanelState extends State<RestartChecksPanel> {
   @override
   Widget build(BuildContext context) {
     final webViewResult = _webViewResult;
-    return Card(
+    return Card.outlined(
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -264,7 +273,12 @@ class _RestartChecksPanelState extends State<RestartChecksPanel> {
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(result.ok ? Icons.check_circle : Icons.error),
+                leading: Icon(
+                  result.ok ? Icons.check_circle : Icons.error,
+                  color: result.ok
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
+                ),
                 title: Text('${result.name}: ${result.ok ? 'pass' : 'fail'}'),
                 subtitle: Text(result.detail),
               ),
@@ -303,7 +317,7 @@ class _PackagePreview extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 84,
+          height: supportsWebViewProbe ? 84 : null,
           child: PlatformPreview(
             bootToken: restartCheckBootToken,
             onResult: onWebViewResult,

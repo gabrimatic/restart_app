@@ -23,6 +23,12 @@ class RestartAppExample extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
       ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.dark,
+        ),
+      ),
       home: HomePage(runChecksOnStart: runChecksOnStart),
     );
   }
@@ -38,6 +44,12 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  /// Only in memory, so a restart sets it back to 0.
+  var _taps = 0;
+
+  /// Read from shared_preferences, so it survives a restart.
+  int? _launches;
+
   var _lastResult = 'No restart requested yet.';
   var _busy = false;
 
@@ -140,51 +152,180 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Restart App Example')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            'Default restart',
-            style: Theme.of(context).textTheme.headlineSmall,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        child: Center(
+          child: ConstrainedBox(
+            // Keeps the lines short in a wide window.
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _StateCard(
+                  taps: _taps,
+                  launches: _launches,
+                  onTap: () => setState(() => _taps++),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  onPressed: _busy ? null : _restartApp,
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('Restart app'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _lastResult,
+                  style: textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                Text('Other modes', style: textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _busy ? null : _processRestart,
+                      child: const Text('Process restart'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _engineRestart,
+                      child: const Text('Engine restart (iOS)'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _forceKillRestart,
+                      child: const Text('Force-kill restart (Android)'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _notificationFallback,
+                      child: const Text('iOS notification fallback'),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _webOriginRestart,
+                      child: const Text('Restart with explicit web URL'),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _showCapability,
+                      child: const Text('Show capability'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                RestartChecksPanel(
+                  runChecksOnStart: widget.runChecksOnStart,
+                  onLaunchCount: (count) => setState(() => _launches = count),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text('Call Restart.restartApp() for the default behavior.'),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : _restartApp,
-            child: const Text('Restart app'),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows what a restart does: the number in memory goes, the saved one stays.
+class _StateCard extends StatelessWidget {
+  const _StateCard({
+    required this.taps,
+    required this.launches,
+    required this.onTap,
+  });
+
+  final int taps;
+  final int? launches;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _Counter(
+            icon: Icons.memory,
+            label: 'In memory',
+            value: '$taps',
+            hint: 'Tap to count',
+            onTap: onTap,
           ),
-          OutlinedButton(
-            onPressed: _busy ? null : _processRestart,
-            child: const Text('Process restart'),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _Counter(
+            icon: Icons.save_outlined,
+            label: 'Saved',
+            value: launches == null ? '-' : '$launches',
+            hint: launches == 1 ? 'App start' : 'App starts',
           ),
-          OutlinedButton(
-            onPressed: _busy ? null : _engineRestart,
-            child: const Text('Engine restart (iOS)'),
+        ),
+      ],
+    );
+  }
+}
+
+class _Counter extends StatelessWidget {
+  const _Counter({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.hint,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final canTap = onTap != null;
+    final foreground = canTap
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurface;
+
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      color: canTap ? colorScheme.primaryContainer : null,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Icon(icon, size: 20, color: foreground),
+                  Text(
+                    label,
+                    style: textTheme.titleSmall?.copyWith(color: foreground),
+                  ),
+                ],
+              ),
+              Text(
+                value,
+                style: textTheme.displayLarge?.copyWith(color: foreground),
+              ),
+              Text(
+                hint,
+                style: textTheme.bodyMedium?.copyWith(color: foreground),
+              ),
+            ],
           ),
-          OutlinedButton(
-            onPressed: _busy ? null : _forceKillRestart,
-            child: const Text('Force-kill restart (Android)'),
-          ),
-          OutlinedButton(
-            onPressed: _busy ? null : _notificationFallback,
-            child: const Text('iOS notification fallback'),
-          ),
-          OutlinedButton(
-            onPressed: _busy ? null : _webOriginRestart,
-            child: const Text('Restart with explicit web URL'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : _showCapability,
-            child: const Text('Show capability'),
-          ),
-          const SizedBox(height: 12),
-          Text(_lastResult),
-          const SizedBox(height: 24),
-          RestartChecksPanel(runChecksOnStart: widget.runChecksOnStart),
-        ],
+        ),
       ),
     );
   }
