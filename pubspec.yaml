@@ -13,7 +13,7 @@ topics:
 funding:
   - https://www.buymeacoffee.com/gabrimatic
 screenshots:
-  - description: One call restarts the app. Memory starts again, and saved data stays.
+  - description: One call restarts the app. Dart starts again, and saved data stays.
     path: assets/hero.png
 
 environment:

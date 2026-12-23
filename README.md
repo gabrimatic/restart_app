@@ -38,7 +38,7 @@ On iOS, add the [setup](#ios-setup) below first.
   <img src="https://github.com/gabrimatic/restart_app/raw/master/assets/demo.gif" width="430" alt="The example app on iOS: four taps, a restart, and a fresh start with the saved data still there">
 </p>
 
-Everything in memory starts again. Data that your app has saved stays.
+Dart starts again from `main()`. Data that your app has saved stays.
 
 ## iOS setup
 
@@ -98,7 +98,7 @@ For an app hosted in a subdirectory, use its base path, such as `/my-app/`. Hash
 
 Restarting does not erase saved preferences, files, or databases.
 
-On desktop, and with `RestartMode.process` on Android, a restart also ends your `flutter run` session. This is expected. The app keeps running without it.
+On desktop, and with `RestartMode.process` on Android, a restart also ends a `flutter run` debug session. This is expected. The app keeps running without it.
 
 ## Error handling
 

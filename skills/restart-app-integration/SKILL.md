@@ -96,7 +96,7 @@ restart normally on macOS and Windows.
 Windows MSIX/Store packaging can restrict standard process launching. Check
 restart behavior in the app's actual distribution format.
 
-A restart that ends the process also ends the `flutter run` session. This is
+A restart that ends the process also ends a `flutter run` debug session. This is
 expected on desktop and with `RestartMode.process` on Android.
 
 ## Launch arguments and links
