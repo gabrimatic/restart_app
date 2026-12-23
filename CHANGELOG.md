@@ -7,7 +7,7 @@
 * Windows: the restarted app now opens in front. Before, it often opened behind other windows.
 * Android: `Restart.restartCapability()` now also explains a kept Flutter engine in `reason` when the app uses `FlutterFragmentActivity` or `FlutterFragment`. The default restart logs a warning in these apps.
 * iOS: added `viewControllerFactory` to `configureEngineRestart` and `setEngineFactory`, for apps that show their own `FlutterViewController` subclass. Before, a restart replaced it with a plain `FlutterViewController`.
-* iOS: your launch screen now shows during a restart. Before, the screen was black until the first frame.
+* iOS: your launch screen now shows during a restart. Before, the screen was black until the first frame. With your own `viewControllerInstaller`, nothing changes.
 * iOS: the restart notification now disappears when the user opens the app another way.
 * Documented how to keep your own native channels after an iOS restart, what each platform does with launch arguments and links, and restarts in add-to-app, embedded web, and code push apps.
 * The example now runs on macOS, Linux, and Windows.

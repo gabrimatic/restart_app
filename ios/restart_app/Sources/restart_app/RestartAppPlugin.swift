@@ -459,7 +459,11 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
       }
 
       // Without a launch screen, the new view stays black until its first frame.
-      if newFlutterViewController.splashScreenView == nil {
+      // A custom installer can put the view inside a native screen, where the
+      // launch screen of the whole app does not belong.
+      if !engineRestartConfiguration.usesCustomViewControllerInstaller,
+        newFlutterViewController.splashScreenView == nil
+      {
         newFlutterViewController.loadDefaultSplashScreenView()
       }
 

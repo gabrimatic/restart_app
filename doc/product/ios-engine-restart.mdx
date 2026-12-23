@@ -138,6 +138,8 @@ The new engine starts a new Dart root isolate and widget tree, with fresh plugin
 
 Your launch screen, the `UILaunchStoryboardName` in `Info.plist`, shows until the new engine draws its first frame. To show another view, set `splashScreenView` on the controller that your `viewControllerFactory` returns.
 
+With your own `viewControllerInstaller`, the launch screen does not show by itself, because Flutter can be a small view inside a native screen. To show it, call `loadDefaultSplashScreenView()` on the new controller, or set its `splashScreenView`, in your installer or in your `viewControllerFactory`.
+
 The native process stays alive. Swift and Objective-C globals, native singletons, resources retained outside the engine, and unrelated engines or isolates are not reset. Native app launch callbacks do not run again. If your app depends on resetting one of these resources, handle it in the host or plugin that owns it.
 
 ## Custom windows and native containers
