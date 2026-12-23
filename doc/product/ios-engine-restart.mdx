@@ -136,6 +136,8 @@ You can also select `RestartMode.flutterEngine` explicitly. Both calls use the s
 
 The new engine starts a new Dart root isolate and widget tree, with fresh plugin and platform-view registrations. Data already saved to files, databases, or preferences remains available.
 
+Your launch screen, the `UILaunchStoryboardName` in `Info.plist`, shows until the new engine draws its first frame. To show another view, set `splashScreenView` on the controller that your `viewControllerFactory` returns.
+
 The native process stays alive. Swift and Objective-C globals, native singletons, resources retained outside the engine, and unrelated engines or isolates are not reset. Native app launch callbacks do not run again. If your app depends on resetting one of these resources, handle it in the host or plugin that owns it.
 
 ## Custom windows and native containers

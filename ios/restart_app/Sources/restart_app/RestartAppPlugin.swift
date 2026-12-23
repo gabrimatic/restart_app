@@ -429,6 +429,11 @@ public final class RestartAppPlugin: NSObject, FlutterPlugin {
             + "Pass viewControllerFactory to keep your own class.")
       }
 
+      // Without a launch screen, the new view stays black until its first frame.
+      if newFlutterViewController.splashScreenView == nil {
+        newFlutterViewController.loadDefaultSplashScreenView()
+      }
+
       oldRootViewController?.dismiss(animated: false)
       retainedEngine = newEngine
       engineRestartConfiguration.viewControllerInstaller(window, newFlutterViewController)
